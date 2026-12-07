@@ -163,21 +163,41 @@ class GiftItem {
 
 class CoinPackage {
   final String id;
+  final String label;
   final num payAmount;      // ₹ pay karne wali rashi
-  final int getAmount;      // coins milne wali rashi
+  final int getAmount;      // base coins milne wali rashi
   final int bonus;
   final bool isBest;
 
-  CoinPackage({required this.id, required this.payAmount, required this.getAmount, this.bonus = 0, this.isBest = false});
+  CoinPackage({required this.id, this.label = '', required this.payAmount, required this.getAmount, this.bonus = 0, this.isBest = false});
 
-  int get totalCoins => getAmount;
+  /// Total coins credited (base + bonus) — server bhi yahi credit karta hai.
+  int get totalCoins => getAmount + bonus;
 
+  /// Backend `price/coins/bonus/label` deta hai; purana app format
+  /// `pay_amount/get_amount/is_best` bhi supported hai (dono keys).
   factory CoinPackage.fromJson(Map<String, dynamic> j) => CoinPackage(
         id: (j['id'] ?? '').toString(),
-        payAmount: _num(j['pay_amount']),
-        getAmount: _num(j['get_amount']).toInt(),
+        label: (j['label'] ?? '').toString(),
+        payAmount: _num(j['pay_amount'] ?? j['price']),
+        getAmount: _num(j['get_amount'] ?? j['coins']).toInt(),
         bonus: _num(j['bonus']).toInt(),
         isBest: (j['is_best'] == true),
+      );
+}
+
+/// Admin-uploaded payment QR (GET /wallet/qr) — recharge payment screen pe dikhta hai.
+class PaymentQr {
+  final String qrUrl;
+  final String? upiId;
+  final String? payeeName;
+
+  const PaymentQr({required this.qrUrl, this.upiId, this.payeeName});
+
+  factory PaymentQr.fromJson(Map<String, dynamic> j) => PaymentQr(
+        qrUrl: mediaUrl(j['qr_url']?.toString()),
+        upiId: j['upi_id']?.toString(),
+        payeeName: j['payee_name']?.toString(),
       );
 }
 

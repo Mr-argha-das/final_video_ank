@@ -1,6 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -10,9 +10,9 @@ import '../../models/models.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/wallet_provider.dart';
 import '../../services/api_service.dart';
-import '../../config/app_config.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/widgets.dart';
+import '../home/host_detail_screen.dart' show requireRegistered;
 
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
@@ -30,17 +30,11 @@ class _WalletScreenState extends State<WalletScreen> {
     });
   }
 
-  bool _requireReg() {
-    final auth = context.read<AuthProvider>();
-    if (auth.isGuest) {
-      showSnack(context, 'Recharge/call ke liye pehle register/login karo', error: true);
-      return false;
-    }
-    return true;
-  }
+  /// Guest hai to upgrade sheet dikhao (existing shared flow) — false = block.
+  Future<bool> _requireReg() => requireRegistered(context);
 
   Future<void> _openRecharge(CoinPackage pack) async {
-    if (!_requireReg()) return;
+    if (!await _requireReg()) return;
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -71,7 +65,8 @@ class _WalletScreenState extends State<WalletScreen> {
         ],
       ),
     );
-    if (amt == null || amt <= 0 || !mounted || !_requireReg()) return;
+    if (amt == null || amt <= 0 || !mounted) return;
+    if (!await _requireReg()) return;
     if (!mounted) return;
     await showModalBottomSheet(
       context: context,
@@ -171,7 +166,8 @@ class _WalletScreenState extends State<WalletScreen> {
                                 Text('Pay ₹${p.payAmount}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppTheme.primary)),
                                 if (p.bonus > 0)
                                   Text('+${p.bonus} bonus', style: const TextStyle(fontSize: 10, color: AppTheme.success, fontWeight: FontWeight.w700)),
-                                Text('${p.id.replaceAll('pack_', '')}', style: const TextStyle(fontSize: 9, color: AppTheme.textMuted)),
+                                Text(p.label.isNotEmpty ? p.label : p.id.replaceAll('pack_', ''),
+                                    style: const TextStyle(fontSize: 9, color: AppTheme.textMuted)),
                               ],
                             ),
                           ),
@@ -262,7 +258,7 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 }
 
-/// Recharge sheet — Razorpay OR QR deposit (screenshot + UTR, admin approve).
+/// Recharge sheet — QR deposit (screenshot + UTR, admin approve ke baad coins).
 class _RechargeSheet extends StatefulWidget {
   final CoinPackage pack;
   const _RechargeSheet({required this.pack});
@@ -272,43 +268,22 @@ class _RechargeSheet extends StatefulWidget {
 }
 
 class _RechargeSheetState extends State<_RechargeSheet> {
-  int _mode = 0; // 0 = razorpay, 1 = qr deposit
-  String _orderId = '';
-  String _paymentId = '';
-  String _signature = '';
-  bool _gotOrder = false;
-
-  // QR deposit fields
-  String _qrImageUrl = '';
-  String _upiId = '';
   File? _screenshot;
   final _utrCtrl = TextEditingController();
-  bool _loadingQr = true;
 
   @override
   void initState() {
     super.initState();
-    _loadQrConfig();
+    // Admin-uploaded payment QR load (provider me cache rehta hai)
+    Future.microtask(() {
+      if (mounted) context.read<WalletProvider>().loadPaymentQr();
+    });
   }
 
   @override
   void dispose() {
     _utrCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadQrConfig() async {
-    try {
-      final data = await ApiService().get('/api/v1/wallet/qr-config');
-      if (!mounted) return;
-      setState(() {
-        _qrImageUrl = data['qr_image_url']?.toString() ?? '';
-        _upiId = data['upi_id']?.toString() ?? '';
-        _loadingQr = false;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _loadingQr = false);
-    }
   }
 
   Future<void> _pickScreenshot() async {
@@ -319,59 +294,45 @@ class _RechargeSheetState extends State<_RechargeSheet> {
     }
   }
 
-  Future<void> _createOrder() async {
-    final wp = context.read<WalletProvider>();
-    try {
-      final data = await wp.createRazorpayOrder(payAmount: widget.pack.payAmount, packId: widget.pack.id);
-      if (!mounted) return;
-      setState(() {
-        _orderId = (data['order_id'] ?? '').toString();
-        _gotOrder = true;
-      });
-      showSnack(context, 'Razorpay order bana liya hai');
-    } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message, error: true);
-    } catch (e) {
-      if (mounted) showSnack(context, 'Order failed: $e', error: true);
-    }
-  }
-
-  Future<void> _verify() async {
-    final wp = context.read<WalletProvider>();
-    if (_paymentId.isEmpty || _signature.isEmpty) {
-      showSnack(context, 'Payment ID aur signature daalo', error: true);
-      return;
-    }
-    final ok = await wp.verifyRazorpayPayment(orderId: _orderId, paymentId: _paymentId, signature: _signature);
-    if (!mounted) return;
-    if (ok) {
-      showSnack(context, 'Coins credit ho gaye!');
-      Navigator.of(context).pop();
-    } else {
-      showSnack(context, wp.error ?? 'Verify failed', error: true);
-    }
-  }
-
   Future<void> _submitDeposit() async {
+    final wp = context.read<WalletProvider>();
+    if (wp.submitting) return; // double-tap guard
     if (_screenshot == null) {
       showSnack(context, 'Payment ka screenshot upload karo', error: true);
       return;
     }
-    if (_utrCtrl.text.trim().isEmpty) {
-      showSnack(context, 'UTR / Transaction ID daalo', error: true);
+    // UTR normalize: trim, spaces/dashes hatao, uppercase — 12-22 alnum
+    final utr = _utrCtrl.text.trim().replaceAll(RegExp(r'[\s\-]'), '').toUpperCase();
+    if (!RegExp(r'^[A-Z0-9]{12,22}$').hasMatch(utr)) {
+      showSnack(context, 'UTR / Transaction ID sahi nahi — 12-22 characters ka UPI reference daalo',
+          error: true);
       return;
     }
-    final wp = context.read<WalletProvider>();
     try {
+      final ext = _screenshot!.path.split('.').last.toLowerCase();
+      final safeExt = const ['jpg', 'jpeg', 'png', 'webp'].contains(ext) ? ext : 'jpg';
       final bytes = await _screenshot!.readAsBytes();
-      final data = await context.read<ApiService>().multipart('POST', '${AppConfig.apiPrefix}/wallet/deposit',
-          fields: {'amount': widget.pack.payAmount.toString(), 'transaction_ref': _utrCtrl.text.trim()},
-          files: [ApiFile('screenshot', bytes, 'screenshot_${DateTime.now().millisecondsSinceEpoch}.jpg')]);
+      await wp.submitDeposit(
+        amount: widget.pack.payAmount,
+        packId: widget.pack.id == 'custom' ? null : widget.pack.id,
+        utr: utr,
+        screenshotBytes: bytes,
+        screenshotName: 'deposit_${DateTime.now().millisecondsSinceEpoch}.$safeExt',
+      );
       if (!mounted) return;
-      showSnack(context, data['message'] ?? 'Deposit request submit ho gaya');
-      Navigator.of(context).pop();
-      await wp.loadAll();
+      await showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('✅ Deposit request bhej di gayi'),
+          content: const Text('Request admin ko bhej di gayi, approval ke baad coins add honge.'),
+          actions: [
+            ElevatedButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK')),
+          ],
+        ),
+      );
+      if (mounted) Navigator.of(context).pop(); // wapas wallet
     } on ApiException catch (e) {
+      // UTR mismatch / duplicate / unreadable screenshot — form data preserve rehta hai
       if (mounted) showSnack(context, e.message, error: true);
     } catch (e) {
       if (mounted) showSnack(context, 'Deposit failed: $e', error: true);
@@ -381,204 +342,180 @@ class _RechargeSheetState extends State<_RechargeSheet> {
   @override
   Widget build(BuildContext context) {
     final wp = context.watch<WalletProvider>();
-    final auth = context.watch<AuthProvider>();
+    final p = widget.pack;
+    final title = p.id == 'custom'
+        ? 'Custom amount'
+        : (p.label.isNotEmpty ? p.label : p.id.replaceAll('pack_', ''));
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
-        decoration: const BoxDecoration(color: AppTheme.card, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+        decoration: const BoxDecoration(
+            color: AppTheme.card, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
         padding: const EdgeInsets.all(20),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('⚡ ${widget.pack.id.replaceAll('pack_', '')}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            Text('⚡ $title', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
             const SizedBox(height: 4),
-            Text('Pay ₹${widget.pack.payAmount} → Get 🪙${widget.pack.getAmount} coins',
-                style: const TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: wp.submitting ? null : () => setState(() => _mode = 0),
-                    icon: const Icon(Icons.payment, size: 18),
-                    label: const Text('Razorpay'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _mode == 0 ? AppTheme.primary : AppTheme.textMuted,
-                      side: BorderSide(color: _mode == 0 ? AppTheme.primary : AppTheme.border),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: wp.submitting ? null : () => setState(() => _mode = 1),
-                    icon: const Icon(Icons.qr_code, size: 18),
-                    label: const Text('QR Deposit'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _mode == 1 ? AppTheme.primary : AppTheme.textMuted,
-                      side: BorderSide(color: _mode == 1 ? AppTheme.primary : AppTheme.border),
-                    ),
-                  ),
-                ),
-              ],
+            Text(
+              'Pay ₹${p.payAmount} → Get 🪙${p.totalCoins} coins'
+              '${p.bonus > 0 ? ' (${p.getAmount} + ${p.bonus} bonus)' : ''}',
+              style: const TextStyle(color: AppTheme.warning, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 16),
-            if (_mode == 0) ...[
-              if (!_gotOrder)
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: wp.submitting ? null : _createOrder,
-                    child: const Text('Create Razorpay Order', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('STEP 1 — QR scan karke UPI se pay karo',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.accent)),
+            const SizedBox(height: 8),
+            if (wp.paymentQr == null && wp.qrError == null)
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.all(16),
+                  child: CircularProgressIndicator(color: AppTheme.primary),
+                ),
+              )
+            else if (wp.qrError != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppTheme.cardAlt,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppTheme.warning.withOpacity(0.5)),
+                ),
+                child: Column(children: [
+                  Text(wp.qrError!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppTheme.textMuted, fontSize: 13)),
+                  TextButton.icon(
+                    onPressed: wp.submitting ? null : () => wp.loadPaymentQr(),
+                    icon: const Icon(Icons.refresh, size: 16),
+                    label: const Text('Retry'),
+                  ),
+                ]),
+              )
+            else ...[
+              GestureDetector(
+                onTap: () => showDialog(
+                  context: context,
+                  builder: (_) => Dialog(
+                    backgroundColor: Colors.white,
+                    child: CachedNetworkImage(imageUrl: wp.paymentQr!.qrUrl, fit: BoxFit.contain),
                   ),
                 ),
-              if (_gotOrder) ...[
-                const Text('Checkout pe payment karne ke baad yahan details daalo:', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-                const SizedBox(height: 10),
-                TextField(
-                  decoration: const InputDecoration(labelText: 'Razorpay Order ID'),
-                  onChanged: (v) => setState(() => _orderId = v),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  decoration: const InputDecoration(labelText: 'Payment ID'),
-                  onChanged: (v) => setState(() => _paymentId = v),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  decoration: const InputDecoration(labelText: 'Signature'),
-                  onChanged: (v) => setState(() => _signature = v),
-                ),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: wp.submitting ? null : _verify,
-                    child: wp.submitting
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Verify & Credit Coins', style: TextStyle(fontWeight: FontWeight.w700)),
+                child: Container(
+                  width: double.infinity,
+                  height: 210,
+                  decoration: BoxDecoration(
+                    color: AppTheme.cardAlt,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppTheme.border),
                   ),
-                ),
-              ],
-            ] else ...[
-              // QR Deposit mode
-              if (_loadingQr)
-                const Center(child: CircularProgressIndicator(color: AppTheme.primary))
-              else ...[
-                const Text('STEP 1 — UPI se payment karo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.accent)),
-                const SizedBox(height: 8),
-                if (_qrImageUrl.isNotEmpty) ...[
-                  GestureDetector(
-                    onTap: _qrImageUrl.isNotEmpty
-                        ? () => showDialog(
-                              context: context,
-                              builder: (_) => Dialog(
-                                child: Image.network(_qrImageUrl!, fit: BoxFit.contain),
-                              ),
-                            )
-                        : null,
-                    child: Container(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: CachedNetworkImage(
+                      imageUrl: wp.paymentQr!.qrUrl,
+                      fit: BoxFit.contain,
                       width: double.infinity,
-                      height: 200,
-                      decoration: BoxDecoration(
-                        color: AppTheme.cardAlt,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppTheme.border),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.network(_qrImageUrl!, fit: BoxFit.cover, width: double.infinity, height: double.infinity),
+                      height: double.infinity,
+                      errorWidget: (_, __, ___) => const Center(
+                        child: Text('QR image load nahi hui', style: TextStyle(color: AppTheme.textMuted)),
                       ),
                     ),
                   ),
-                ] else
-                  Container(
-                    width: double.infinity,
-                    height: 120,
-                    decoration: BoxDecoration(color: AppTheme.cardAlt, borderRadius: BorderRadius.circular(12)),
-                    child: const Center(child: Text('QR image available nahi hai', style: TextStyle(color: AppTheme.textMuted))),
-                  ),
-                const SizedBox(height: 10),
-                if (_upiId.isNotEmpty)
-                  Row(
-                    children: [
-                      const Text('UPI: ', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-                      Flexible(
-                        child: SelectableText(_upiId,
-                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.warning)),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.copy, size: 18, color: AppTheme.textMuted),
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: _upiId));
-                          showSnack(context, 'UPI ID copied!');
-                        },
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 16),
-                const Text('STEP 2 — Screenshot upload karo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.accent)),
-                const SizedBox(height: 8),
-                GestureDetector(
-                  onTap: _pickScreenshot,
-                  child: Container(
-                    width: double.infinity,
-                    height: 140,
-                    decoration: BoxDecoration(
-                      color: AppTheme.cardAlt,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: _screenshot != null ? AppTheme.primary : AppTheme.border),
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (wp.paymentQr!.payeeName != null && wp.paymentQr!.payeeName!.isNotEmpty)
+                Text('Pay to: ${wp.paymentQr!.payeeName}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              if (wp.paymentQr!.upiId != null && wp.paymentQr!.upiId!.isNotEmpty)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: SelectableText('UPI: ${wp.paymentQr!.upiId}',
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w700, color: AppTheme.warning)),
                     ),
-                    child: _screenshot != null
-                        ? Stack(
-                            children: [
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.file(_screenshot!, fit: BoxFit.cover, width: double.infinity, height: double.infinity),
-                              ),
-                              Positioned(
-                                right: 8,
-                                top: 8,
-                                child: GestureDetector(
-                                  onTap: () => setState(() => _screenshot = null),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(color: AppTheme.danger, shape: BoxShape.circle),
-                                    child: const Icon(Icons.close, color: Colors.white, size: 18),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.camera_alt, color: AppTheme.textMuted, size: 32),
-                              const SizedBox(height: 8),
-                              Text('Screenshot upload karo (payment proof)',
-                                  style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
-                            ],
-                          ),
-                  ),
+                    IconButton(
+                      icon: const Icon(Icons.copy, size: 18, color: AppTheme.textMuted),
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: wp.paymentQr!.upiId!));
+                        showSnack(context, 'UPI ID copied!');
+                      },
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 14),
-                const Text('STEP 3 — UTR / Transaction ID daalo', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.accent)),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _utrCtrl,
-                  decoration: const InputDecoration(labelText: 'UPI Transaction Ref / UTR'),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: wp.submitting || _screenshot == null ? null : _submitDeposit,
-                    child: wp.submitting
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Submit Deposit Request', style: TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              ],
             ],
+            const SizedBox(height: 16),
+            const Text('STEP 2 — Payment ka screenshot upload karo',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.accent)),
+            const SizedBox(height: 8),
+            GestureDetector(
+              onTap: _pickScreenshot,
+              child: Container(
+                width: double.infinity,
+                height: 140,
+                decoration: BoxDecoration(
+                  color: AppTheme.cardAlt,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: _screenshot != null ? AppTheme.primary : AppTheme.border),
+                ),
+                child: _screenshot != null
+                    ? Stack(children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Image.file(_screenshot!,
+                              fit: BoxFit.cover, width: double.infinity, height: double.infinity),
+                        ),
+                        Positioned(
+                          right: 8,
+                          top: 8,
+                          child: GestureDetector(
+                            onTap: () => setState(() => _screenshot = null),
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(color: AppTheme.danger, shape: BoxShape.circle),
+                              child: const Icon(Icons.close, color: Colors.white, size: 18),
+                            ),
+                          ),
+                        ),
+                      ])
+                    : Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: const [
+                          Icon(Icons.camera_alt, color: AppTheme.textMuted, size: 32),
+                          SizedBox(height: 8),
+                          Text('Screenshot upload karo (payment proof)',
+                              style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+                        ],
+                      ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text('STEP 3 — UTR / Transaction ID daalo',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppTheme.accent)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _utrCtrl,
+              textCapitalization: TextCapitalization.characters,
+              decoration: const InputDecoration(
+                labelText: 'UPI Transaction Ref / UTR',
+                helperText: '12-22 digits/letters — payment app me "UTR" / "UPI Ref No" milega',
+                helperMaxLines: 2,
+              ),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              height: 50,
+              child: ElevatedButton(
+                onPressed: wp.submitting || _screenshot == null ? null : _submitDeposit,
+                child: wp.submitting
+                    ? const SizedBox(
+                        height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Text('Submit Deposit Request', style: TextStyle(fontWeight: FontWeight.w700)),
+              ),
+            ),
           ]),
         ),
       ),

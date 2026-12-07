@@ -15,6 +15,10 @@ class WalletProvider extends ChangeNotifier {
   List<RechargeItem> recharges = [];
   String payToUpid = '';
 
+  /// Admin-uploaded payment QR (image + optional UPI id / payee name).
+  PaymentQr? paymentQr;
+  String? qrError;
+
   bool loading = false;
   bool submitting = false;
   String? error;
@@ -67,43 +71,47 @@ class WalletProvider extends ChangeNotifier {
     }
   }
 
-  /// Razorpay order banayein — frontend checkout isse use karega.
-  Future<Map<String, dynamic>> createRazorpayOrder({required num payAmount, String? packId}) async {
-    submitting = true;
-    notifyListeners();
+  /// Payment QR load karo (sheet open hone pe — provider me cache rehta hai).
+  Future<void> loadPaymentQr() async {
     try {
-      final data = await api.postJson('${AppConfig.apiPrefix}/wallet/pay/create-order', {
-        if (packId != null && packId.isNotEmpty) 'pack_id': packId,
-        if (packId == null) 'amount': payAmount,
-      });
-      return Map<String, dynamic>.from(data);
-    } finally {
-      submitting = false;
-      notifyListeners();
+      final data = await api.get('${AppConfig.apiPrefix}/wallet/qr');
+      paymentQr = PaymentQr.fromJson(Map<String, dynamic>.from(data));
+      qrError = null;
+    } on ApiException catch (e) {
+      paymentQr = null;
+      qrError = e.status == 404 ? 'Admin ne abhi payment QR upload nahi kiya' : e.message;
+    } catch (_) {
+      paymentQr = null;
+      qrError = 'QR load nahi ho paya — internet check karo';
     }
+    notifyListeners();
   }
 
-  /// Razorpay payment verify karke coins credit karo (idempotent).
-  Future<bool> verifyRazorpayPayment({
-    required String orderId,
-    required String paymentId,
-    required String signature,
+  /// QR deposit request bhejo (screenshot + UTR) — coins sirf admin approval
+  /// ke baad credit hote hain. 400/409 errors ApiException me aate hain.
+  Future<Map<String, dynamic>> submitDeposit({
+    required num amount,
+    String? packId,
+    required String utr,
+    required List<int> screenshotBytes,
+    required String screenshotName,
   }) async {
     submitting = true;
     notifyListeners();
     try {
-      final data = await api.postJson('${AppConfig.apiPrefix}/wallet/pay/verify', {
-        'razorpay_order_id': orderId,
-        'razorpay_payment_id': paymentId,
-        'razorpay_signature': signature,
-      });
-      await auth.refreshUser();
-      await _loadTransactions();
-      return data['success'] == true;
-    } on ApiException catch (e) {
-      error = e.message;
-      notifyListeners();
-      return false;
+      final data = await api.multipart(
+        'POST',
+        '${AppConfig.apiPrefix}/wallet/deposit',
+        fields: {
+          'amount': amount.toString(),
+          'utr': utr,
+          if (packId != null && packId.isNotEmpty) 'pack_id': packId,
+        },
+        files: [ApiFile('screenshot', screenshotBytes, screenshotName)],
+      );
+      await _loadRecharges();
+      await auth.refreshUser().catchError((_) {});
+      return Map<String, dynamic>.from(data);
     } finally {
       submitting = false;
       notifyListeners();
