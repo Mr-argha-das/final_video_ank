@@ -37,7 +37,7 @@ deactivate () {
 # unset irrelevant variables
 deactivate nondestructive
 
-VIRTUAL_ENV="/Users/admin/video-app-ankit/env"
+VIRTUAL_ENV="/Users/admin/final_video_ank/video-app-ankit/env"
 export VIRTUAL_ENV
 
 _OLD_VIRTUAL_PATH="$PATH"
