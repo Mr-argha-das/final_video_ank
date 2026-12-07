@@ -12,6 +12,8 @@ for dir_path in [
     "static/uploads/profiles",
     "static/uploads/hosts/pics", 
     "static/uploads/hosts/videos",
+    "static/uploads/qr",
+    "static/uploads/deposits",
     "admin"
 ]:
     os.makedirs(dir_path, exist_ok=True)
