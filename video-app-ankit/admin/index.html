@@ -643,10 +643,62 @@
                         <div class="card-body" id="packagesDisplay"></div>
                     </div>
                 </div>
+                <!-- Payment QR (users ko app me dikhta hai) -->
                 <div class="card" style="margin-bottom:20px;">
                     <div class="card-header">
-                        <span class="card-title">🕐 Pending Recharge Requests</span>
-                        <span id="pendingRechargeCount" class="badge badge-warning">-</span>
+                        <span class="card-title">🖼️ Payment QR Code</span>
+                        <span id="qrStatusBadge" class="badge badge-warning">Loading...</span>
+                    </div>
+                    <div class="card-body">
+                        <div style="display:flex;gap:24px;flex-wrap:wrap;">
+                            <div style="flex:0 0 210px;">
+                                <div id="qrPreviewBox" style="width:210px;height:210px;background:var(--dark3);border:1px solid var(--border);border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                                    <img id="qrPreviewImg" src="" alt="Payment QR"
+                                        style="width:100%;height:100%;object-fit:contain;display:none;cursor:zoom-in;"
+                                        onclick="openScreenshot(this.src)">
+                                    <div id="qrPreviewEmpty" style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px;">
+                                        📷<br>Abhi koi QR upload nahi hua
+                                    </div>
+                                </div>
+                                <div id="qrInfoRows" style="margin-top:12px;"></div>
+                            </div>
+                            <div style="flex:1;min-width:280px;">
+                                <div style="background:var(--dark3);border-radius:12px;padding:14px;margin-bottom:16px;border-left:3px solid var(--accent);font-size:12px;color:var(--text-muted);line-height:1.6;">
+                                    <i class="fas fa-info-circle" style="color:var(--accent);"></i>
+                                    Ye QR users ko app me payment screen par dikhta hai. User QR scan karke pay karta hai,
+                                    phir screenshot + UTR submit karta hai — approve sirf screenshot verify karne ke baad karein.
+                                </div>
+                                <div class="form-field">
+                                    <label>Upload / Replace QR (JPG/PNG/WEBP, max 5 MB)</label>
+                                    <input type="file" id="qrImageInput" accept="image/jpeg,image/png,image/webp">
+                                </div>
+                                <div class="form-field">
+                                    <label>UPI ID (optional — QR ke neeche dikhega)</label>
+                                    <input type="text" id="qrUpiInput" placeholder="e.g. business@paytm" style="font-family:monospace;">
+                                </div>
+                                <div class="form-field">
+                                    <label>Payee Name (optional)</label>
+                                    <input type="text" id="qrPayeeInput" placeholder="e.g. VideoCall Business">
+                                </div>
+                                <button class="btn btn-primary" style="width:100%;" id="uploadQrBtn" onclick="uploadPaymentQr()">
+                                    <i class="fas fa-upload"></i> Upload / Replace QR
+                                </button>
+                                <div id="qrAlert" style="margin-top:14px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-bottom:20px;">
+                    <div class="card-header">
+                        <span class="card-title">💳 Deposit Requests (QR + UPI)</span>
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                            <button class="btn btn-outline btn-sm" id="rchFilter-all" onclick="setRechargeFilter('all')">All</button>
+                            <button class="btn btn-primary btn-sm" id="rchFilter-pending" onclick="setRechargeFilter('pending')">Pending</button>
+                            <button class="btn btn-success btn-sm" id="rchFilter-approved" onclick="setRechargeFilter('approved')">Approved</button>
+                            <button class="btn btn-danger btn-sm" id="rchFilter-rejected" onclick="setRechargeFilter('rejected')">Rejected</button>
+                            <span id="pendingRechargeCount" class="badge badge-warning">-</span>
+                        </div>
                     </div>
                     <div class="table-wrap">
                         <table>
@@ -757,52 +809,6 @@
                             </div>
 
                             <div id="upidAlert" style="margin-top:14px;"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Payment QR -->
-                <div class="card" style="margin-top:20px;">
-                    <div class="card-header">
-                        <span class="card-title">🖼️ Payment QR Code</span>
-                        <span id="qrStatusBadge" class="badge badge-warning">Loading...</span>
-                    </div>
-                    <div class="card-body">
-                        <div style="display:flex;gap:24px;flex-wrap:wrap;">
-                            <div style="flex:0 0 210px;">
-                                <div id="qrPreviewBox" style="width:210px;height:210px;background:var(--dark3);border:1px solid var(--border);border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
-                                    <img id="qrPreviewImg" src="" alt="Payment QR"
-                                        style="width:100%;height:100%;object-fit:contain;display:none;cursor:zoom-in;"
-                                        onclick="openScreenshot(this.src)">
-                                    <div id="qrPreviewEmpty" style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px;">
-                                        📷<br>Abhi koi QR upload nahi hua
-                                    </div>
-                                </div>
-                                <div id="qrInfoRows" style="margin-top:12px;"></div>
-                            </div>
-                            <div style="flex:1;min-width:280px;">
-                                <div style="background:var(--dark3);border-radius:12px;padding:14px;margin-bottom:16px;border-left:3px solid var(--accent);font-size:12px;color:var(--text-muted);line-height:1.6;">
-                                    <i class="fas fa-info-circle" style="color:var(--accent);"></i>
-                                    Ye QR users ko app me payment screen par dikhta hai. User QR scan karke pay karta hai,
-                                    phir screenshot + UTR submit karta hai — approve sirf screenshot verify karne ke baad karein.
-                                </div>
-                                <div class="form-field">
-                                    <label>Upload / Replace QR (JPG/PNG/WEBP, max 5 MB)</label>
-                                    <input type="file" id="qrImageInput" accept="image/jpeg,image/png,image/webp">
-                                </div>
-                                <div class="form-field">
-                                    <label>UPI ID (optional — QR ke neeche dikhega)</label>
-                                    <input type="text" id="qrUpiInput" placeholder="e.g. business@paytm" style="font-family:monospace;">
-                                </div>
-                                <div class="form-field">
-                                    <label>Payee Name (optional)</label>
-                                    <input type="text" id="qrPayeeInput" placeholder="e.g. VideoCall Business">
-                                </div>
-                                <button class="btn btn-primary" style="width:100%;" id="uploadQrBtn" onclick="uploadPaymentQr()">
-                                    <i class="fas fa-upload"></i> Upload / Replace QR
-                                </button>
-                                <div id="qrAlert" style="margin-top:14px;"></div>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -1176,7 +1182,7 @@ const pageTitles = {
     users: ['Users', 'Manage registered and guest users'],
     hosts: ['Host Users', 'Manage hosts shown in the discover feed'],
     calls: ['Call Logs', 'All video call records'],
-    wallet: ['Wallet & Payments', 'Transactions and coin management'],
+    wallet: ['Wallet & Payments', 'Payment QR, deposit approvals & coin management'],
     upid: ['UPI / UPID Settings', 'Manage UPI payment ID and payment QR for coin recharges'],
     gifts: ['Gifts', 'Manage gift catalog and statistics'],
     analytics: ['Analytics', 'Platform growth and revenue trends'],
@@ -1195,8 +1201,8 @@ function showPage(page) {
     
     const loaders = {
         users: loadUsers, hosts: loadHosts, calls: loadCalls,
-        wallet: function(){ loadWallet(); loadPendingRecharges(); },
-        upid: function(){ loadUpid(); loadPaymentQr(); }, gifts: loadGifts,
+        wallet: function(){ loadWallet(); loadPaymentQr(); loadPendingRecharges(); },
+        upid: loadUpid, gifts: loadGifts,
         analytics: loadAnalytics, notifications: loadNotifications
     };
     if (loaders[page]) loaders[page]();
@@ -1206,8 +1212,8 @@ function refreshCurrentPage() {
     const loaders = {
         dashboard: loadDashboard, users: loadUsers, hosts: loadHosts,
         calls: loadCalls,
-        wallet: function(){ loadWallet(); loadPendingRecharges(); },
-        upid: function(){ loadUpid(); loadPaymentQr(); }, gifts: loadGifts,
+        wallet: function(){ loadWallet(); loadPaymentQr(); loadPendingRecharges(); },
+        upid: loadUpid, gifts: loadGifts,
         analytics: loadAnalytics, notifications: loadNotifications
     };
     if (loaders[currentPage]) loaders[currentPage]();
@@ -1628,15 +1634,34 @@ function openScreenshot(url) {
     openModal('screenshotModal');
 }
 
+let rechargeFilter = 'pending';
+
+function setRechargeFilter(f) {
+    rechargeFilter = f;
+    ['all', 'pending', 'approved', 'rejected'].forEach(x => {
+        const b = document.getElementById('rchFilter-' + x);
+        if (b) b.style.opacity = (x === f) ? '1' : '0.55';
+    });
+    loadPendingRecharges();
+}
+
+function statusBadge(s) {
+    if (s === 'approved') return '<span class="badge badge-success">✅ Approved</span>';
+    if (s === 'rejected') return '<span class="badge badge-danger">❌ Rejected</span>';
+    return '<span class="badge badge-warning">⏳ Pending</span>';
+}
+
 async function loadPendingRecharges() {
-    const data = await api('/api/v1/wallet/admin/recharges?status=pending&limit=50');
+    const q = rechargeFilter === 'all' ? '' : `status=${rechargeFilter}&`;
+    const data = await api(`/api/v1/wallet/admin/recharges?${q}limit=50`);
     if (!data) return;
 
     document.getElementById('pendingRechargeCount').textContent = `${data.pending_count} pending`;
+    setRechargeFilterStyles();
 
     if (!data.recharges.length) {
         document.getElementById('pendingRechargesBody').innerHTML =
-            '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px;">No pending requests</td></tr>';
+            '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px;">Koi request nahi hai is filter me</td></tr>';
         return;
     }
 
@@ -1658,17 +1683,25 @@ async function loadPendingRecharges() {
             <td>${ocrBadge(r)}</td>
             <td style="font-size:12px;color:var(--text-muted);">${r.created_at ? new Date(r.created_at).toLocaleString('en-IN') : '-'}</td>
             <td>
+                ${r.status === 'pending' ? `
                 <div style="display:flex;gap:6px;">
                     <button class="btn btn-success btn-sm" onclick="approveRecharge('${r.id}', '₹${r.amount_inr}', ${r.coins_to_credit})">
                         <i class="fas fa-check"></i> Approve
                     </button>
                     <button class="btn btn-danger btn-sm" onclick="rejectRecharge('${r.id}')">
-                        <i class="fas fa-times"></i> Reject
+                        <i class="fas fa-times"></i> Decline
                     </button>
-                </div>
+                </div>` : statusBadge(r.status)}
             </td>
         </tr>
     `).join('');
+}
+
+function setRechargeFilterStyles() {
+    ['all', 'pending', 'approved', 'rejected'].forEach(x => {
+        const b = document.getElementById('rchFilter-' + x);
+        if (b) b.style.opacity = (x === rechargeFilter) ? '1' : '0.55';
+    });
 }
 
 async function approveRecharge(id, amountLabel, coins) {

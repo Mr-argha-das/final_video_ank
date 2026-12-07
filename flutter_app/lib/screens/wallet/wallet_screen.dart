@@ -121,6 +121,36 @@ class _WalletScreenState extends State<WalletScreen> {
                   ),
                 ),
 
+                // Load error — blank ki jagah dikho + retry (packs silently gayab na hon)
+                if (wp.error != null)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppTheme.danger.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.danger.withOpacity(0.4)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.error_outline, color: AppTheme.danger, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Data load nahi ho paya',
+                                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppTheme.danger)),
+                              Text(wp.error!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                            ],
+                          ),
+                        ),
+                        TextButton(onPressed: wp.loading ? null : wp.loadAll, child: const Text('Retry')),
+                      ],
+                    ),
+                  ),
+
                 const SectionTitle('⚡ Recharge Packs'),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -128,54 +158,77 @@ class _WalletScreenState extends State<WalletScreen> {
                       style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
                 ),
                 const SizedBox(height: 10),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 0.82,
+                if (wp.packages.isEmpty)
+                  Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: const EdgeInsets.symmetric(vertical: 22),
+                    decoration: BoxDecoration(
+                      color: AppTheme.card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppTheme.border),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text('Coin packs load nahi hue 😕',
+                            style: TextStyle(fontSize: 13, color: AppTheme.textMuted)),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: wp.loading ? null : () => wp.loadAll(),
+                          icon: const Icon(Icons.refresh, size: 16),
+                          label: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      mainAxisSpacing: 10,
+                      crossAxisSpacing: 10,
+                      childAspectRatio: 0.82,
+                    ),
+                    itemCount: wp.packages.length,
+                    itemBuilder: (context, i) {
+                      final p = wp.packages[i];
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () => _openRecharge(p),
+                        child: Stack(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: AppTheme.card,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: p.isBest ? AppTheme.primary : AppTheme.border, width: p.isBest ? 2 : 1),
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (p.isBest)
+                                    const Align(
+                                      alignment: Alignment.topRight,
+                                      child: Text('BEST', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppTheme.warning)),
+                                    ),
+                                  Text('🪙 ${p.getAmount}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
+                                  const SizedBox(height: 4),
+                                  Text('Pay ₹${p.payAmount}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppTheme.primary)),
+                                  if (p.bonus > 0)
+                                    Text('+${p.bonus} bonus', style: const TextStyle(fontSize: 10, color: AppTheme.success, fontWeight: FontWeight.w700)),
+                                  Text(p.label.isNotEmpty ? p.label : p.id.replaceAll('pack_', ''),
+                                      style: const TextStyle(fontSize: 9, color: AppTheme.textMuted)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                  itemCount: wp.packages.length,
-                  itemBuilder: (context, i) {
-                    final p = wp.packages[i];
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _openRecharge(p),
-                      child: Stack(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppTheme.card,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: p.isBest ? AppTheme.primary : AppTheme.border, width: p.isBest ? 2 : 1),
-                            ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                if (p.isBest)
-                                  const Align(
-                                    alignment: Alignment.topRight,
-                                    child: Text('BEST', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w900, color: AppTheme.warning)),
-                                  ),
-                                Text('🪙 ${p.getAmount}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20)),
-                                const SizedBox(height: 4),
-                                Text('Pay ₹${p.payAmount}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppTheme.primary)),
-                                if (p.bonus > 0)
-                                  Text('+${p.bonus} bonus', style: const TextStyle(fontSize: 10, color: AppTheme.success, fontWeight: FontWeight.w700)),
-                                Text(p.label.isNotEmpty ? p.label : p.id.replaceAll('pack_', ''),
-                                    style: const TextStyle(fontSize: 9, color: AppTheme.textMuted)),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
                 TextButton.icon(
                   onPressed: _customRecharge,
                   icon: const Icon(Icons.add, size: 16),

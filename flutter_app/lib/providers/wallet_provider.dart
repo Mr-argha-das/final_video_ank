@@ -27,25 +27,37 @@ class WalletProvider extends ChangeNotifier {
     loading = true;
     error = null;
     notifyListeners();
+    // Har loader alag se guard — ek fail hone pe baaki phir bhi load hon
+    // (warna sirf ek request fail hone par poora wallet blank ho jaata tha).
+    await Future.wait([
+      _guard(_loadPackages),
+      _guard(_loadTransactions),
+      _guard(_loadRecharges),
+      _guard(_loadUpid),
+      _guard(auth.refreshUser),
+    ]);
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<void> _guard(Future<void> Function() job) async {
     try {
-      await Future.wait([
-        _loadPackages(),
-        _loadTransactions(),
-        _loadRecharges(),
-        _loadUpid(),
-        auth.refreshUser(),
-      ]);
+      await job();
     } catch (e) {
-      error = e.toString();
-    } finally {
-      loading = false;
-      notifyListeners();
+      error ??= e.toString();
     }
   }
 
   Future<void> _loadPackages() async {
     final data = await api.get('${AppConfig.apiPrefix}/wallet/packages');
-    packages = ((data['packages'] ?? []) as List).map((e) => CoinPackage.fromJson(Map<String, dynamic>.from(e))).toList();
+    // Backend `packages` list deta hai; defensive: map ho to values use karo
+    final raw = data['packages'];
+    final List<dynamic> list =
+        raw is List ? raw : (raw is Map ? raw.values.toList() : const <dynamic>[]);
+    packages = list
+        .whereType<Map>()
+        .map((e) => CoinPackage.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   Future<void> _loadTransactions() async {
