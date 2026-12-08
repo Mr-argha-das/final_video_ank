@@ -118,7 +118,7 @@ class _InboxScreenState extends State<InboxScreen> {
                               const SizedBox(height: 80),
                               EmptyView(
                                 emoji: inbox.error != null ? '📡' : '💬',
-                                title: inbox.error != null ? 'Load nahi hua' : (_q.isEmpty ? 'Abhi koi host nahi' : 'Koi match nahi'),
+                                title: inbox.error != null ? 'Could not load inbox' : (_q.isEmpty ? 'No chats yet' : 'No matches found'),
                                 subtitle: inbox.error,
                               ),
                             ],

@@ -10,6 +10,7 @@ import '../../config/app_config.dart';
 import '../../models/models.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/call_ring_sound.dart';
 import '../../theme/app_theme.dart';
 import 'call_screen.dart';
 
@@ -39,6 +40,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
   @override
   void initState() {
     super.initState();
+    CallRingSound.instance.playIncoming();
     _timeout = Timer(Duration(seconds: widget.ringTimeoutSeconds), () => _finish('missed'));
     _vibrate();
     _buzz = Timer.periodic(const Duration(milliseconds: 1800), (_) => _vibrate());
@@ -52,6 +54,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
   void _stopRinging() {
     _timeout?.cancel();
     _buzz?.cancel();
+    CallRingSound.instance.stop();
   }
 
   Future<void> _finish(String action) async {

@@ -32,10 +32,10 @@ class _RandomMatchScreenState extends State<RandomMatchScreen> {
       final h = await context.read<HostProvider>().randomMatch(interest: _interest);
       setState(() {
         _matched = h;
-        _message = h == null ? 'Abhi koi available nahi hai. Thodi der baad try karo! 😊' : 'Match mila! ${h.name} ke saath connect ho 🎉';
+        _message = h == null ? 'No one is available right now. Please try again later! 😊' : 'You matched with ${h.name}! 🎉';
       });
     } catch (e) {
-      setState(() => _message = 'Match failed — server check karo');
+      setState(() => _message = 'Could not find a match. Please try again.');
     } finally {
       setState(() => _searching = false);
     }
@@ -130,7 +130,7 @@ class _SearchingView extends StatelessWidget {
         children: [
           SizedBox(height: 64, width: 64, child: CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 3)),
           SizedBox(height: 20),
-          Text('Perfect match dhoondh rahe hain… 💫', style: TextStyle(color: AppTheme.textMuted)),
+          Text('Looking for your perfect match… 💫', style: TextStyle(color: AppTheme.textMuted)),
         ],
       ),
     );

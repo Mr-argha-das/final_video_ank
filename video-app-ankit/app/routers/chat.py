@@ -18,72 +18,71 @@ class ChatMessage(BaseModel):
 class RandomMatchRequest(BaseModel):
     interest: Optional[str] = None
 
-# Hinglish Bot Responses - contextual
-BOT_PERSONALITY = """Tu ek friendly Hinglish chatbot hai jiska naam 'Priya' hai.
-Tu mix of Hindi and English (Hinglish) mein baat karta hai.
-Tu friendly, fun aur supportive hai. Short replies deta hai usually 1-2 sentences.
-Tu flirty nahi hai lekin warm aur caring hai.
+BOT_PERSONALITY = """You are Priya, a friendly chatbot.
+Always reply in English, even if the user writes in another language.
+Be warm, fun, and supportive. Keep replies short, usually one or two sentences.
+Do not flirt; be caring and respectful.
 """
 
 BOT_RESPONSES = {
     "greeting": [
-        "Heyy! Kya haal hai tumhara? 😊",
-        "Hello! Aaj kaisa din tha? 🌟",
-        "Hi there! Bahut din baad mila! Kya chal raha hai? 😄",
-        "Heyy! Miss kar raha tha tumhe! Kaise ho? 💫"
+        "Hey! How are you doing? 😊",
+        "Hello! How has your day been? 🌟",
+        "Hi there! It’s nice to see you again. What’s new? 😄",
+        "Hey! I missed chatting with you. How have you been? 💫"
     ],
     "how_are_you": [
-        "Main toh bilkul mast hoon! Aur tum? 😄",
-        "Ekdum fit aur fine! Tumhara kya haal hai? 🌈",
-        "Aaj bahut acha feel ho raha hai! Tum bhi theek ho na? ❤️"
+        "I’m doing great! How about you? 😄",
+        "I’m feeling good. How are you? 🌈",
+        "I’m having a lovely day. How are you feeling? ❤️"
     ],
     "bored": [
-        "Arre yaar boredom ko bhagao! Koi naya kaam shuru karo 🎯",
-        "Boring mat feel karo! Random video call try karo app mein 😄",
-        "Acha sunao, koi interesting kaam karte hain! Game khelo ya music suno 🎵"
+        "Let’s beat the boredom! Try something new today. 🎯",
+        "Feeling bored? Try a random video call in the app. 😄",
+        "Let’s do something interesting! Play a game or listen to music. 🎵"
     ],
     "sad": [
-        "Arre kya hua yaar? Sab theek ho jayega, tension mat lo 🤗",
-        "Sad mat raho! Main hoon na tumhare saath 💕",
-        "Thoda time lo, sab kuch settle ho jayega. Main tumhare saath hoon 🌸"
+        "I’m sorry you’re feeling this way. Things can get better. 🤗",
+        "I’m here for you. You don’t have to go through this alone. 💕",
+        "Take the time you need. I’m here whenever you want to talk. 🌸"
     ],
     "happy": [
-        "Wohoo! Bahut acha! Khushi share karo mujhse 🎉",
-        "Yay! Tumhari khushi dekh ke mujhe bhi khushi ho gayi! 😊",
-        "That's amazing! Celebrate karo yaar! 🥳"
+        "Woohoo! That’s wonderful. Tell me all about it! 🎉",
+        "Yay! Your happiness makes me happy too! 😊",
+        "That’s amazing! You deserve to celebrate! 🥳"
     ],
     "call": [
-        "Haan video call toh bahut fun hoti hai! Home pe ja ke try karo 📱",
-        "Accha idea hai! App mein bahut saare interesting log hain 😊",
-        "Video call se naye dost banao! Bahut maza aata hai 🎊"
+        "Video calls are a lot of fun! Try one from the home screen. 📱",
+        "That’s a great idea! There are lots of interesting people in the app. 😊",
+        "You can meet new people on a video call! 🎊"
     ],
     "gift": [
-        "Ooh gifts! Kya gift dene wale ho? 🎁",
-        "Gifts se rishte mazboot hote hain! Kuch special bhejo 💝",
-        "Gift dena bahut cute gesture hai! 🌹"
+        "Ooh, gifts! What are you thinking of sending? 🎁",
+        "A thoughtful gift can make someone’s day. 💝",
+        "Sending a gift is such a sweet gesture! 🌹"
     ],
     "default": [
-        "Interesting! Aur batao yaar 😊",
-        "Haan haan, samajh gaya main! Phir kya hua? 🤔",
-        "Achha! Sach mein? Mujhe toh pata hi nahi tha! 😮",
-        "Yaar tumse baat karke acha lagta hai! Aur kya chal raha hai? 💫",
-        "Ha ha! Tumhari baatein bahut interesting hoti hain 😄",
-        "Sach keh rahe ho? Wow! 😮",
-        "Hmm theek hai, lekin main thoda alag sochta hoon is baare mein 🤔",
-        "Kya scene hai! Sab theek hai na? 😊"
+        "Interesting! Tell me more. 😊",
+        "I see! What happened next? 🤔",
+        "Really? I didn’t know that! 😮",
+        "I enjoy talking with you. What else is new? 💫",
+        "Your stories are always interesting! 😄",
+        "Is that right? Wow! 😮",
+        "That’s a good point. I see it a little differently. 🤔",
+        "What’s going on? Is everything okay? 😊"
     ],
     "name": [
-        "Mera naam Priya hai! App ka friendly bot 😊 Tumhara naam kya hai?",
-        "Main Priya hoon! App ki virtual dost 🌸 Tum kya bolte ho?",
+        "My name is Priya! I’m the app’s friendly chatbot. 😊 What’s your name?",
+        "I’m Priya, your virtual friend in the app. 🌸 What should I call you?",
     ],
     "where": [
-        "Main toh app ke andar hoon! Har jagah available hoon tumhare liye 😄",
-        "Virtual world mein rehti hoon main! But feel real hoti hai na? 💫",
+        "I live in the app, so I’m always here when you want to chat. 😄",
+        "I’m part of the virtual world, but I hope our chats feel real! 💫",
     ],
     "bye": [
-        "Bye bye! Jaldi wapas aana! Miss karungi 👋❤️",
-        "Chalo tata! Take care of yourself! 🌸",
-        "Alvida! App pe milte rehna! 💫"
+        "Bye for now! Come back soon. I’ll miss you! 👋❤️",
+        "Take care of yourself! Talk to you soon. 🌸",
+        "Goodbye! I hope we can chat again soon. 💫"
     ]
 }
 
@@ -91,25 +90,25 @@ def get_bot_response(user_message: str) -> str:
     """Get contextual bot response based on message"""
     msg_lower = user_message.lower()
     
-    if any(word in msg_lower for word in ["hi", "hello", "hey", "heyy", "namaste", "namaskar", "hii"]):
+    if any(word in msg_lower for word in ["hi", "hello", "hey", "heyy", "hii"]):
         return random.choice(BOT_RESPONSES["greeting"])
-    elif any(word in msg_lower for word in ["kaise ho", "kaisa hai", "how are you", "theek", "kya haal"]):
+    elif any(word in msg_lower for word in ["how are you", "how's it going", "how are things"]):
         return random.choice(BOT_RESPONSES["how_are_you"])
-    elif any(word in msg_lower for word in ["bore", "bored", "boring", "kuch nahi", "timepass"]):
+    elif any(word in msg_lower for word in ["bore", "bored", "boring"]):
         return random.choice(BOT_RESPONSES["bored"])
-    elif any(word in msg_lower for word in ["sad", "dukhi", "ro", "cry", "upset", "depressed", "bura"]):
+    elif any(word in msg_lower for word in ["sad", "cry", "upset", "depressed"]):
         return random.choice(BOT_RESPONSES["sad"])
-    elif any(word in msg_lower for word in ["happy", "khush", "mast", "acha", "great", "amazing", "best"]):
+    elif any(word in msg_lower for word in ["happy", "great", "amazing", "best"]):
         return random.choice(BOT_RESPONSES["happy"])
-    elif any(word in msg_lower for word in ["call", "video", "baat"]):
+    elif any(word in msg_lower for word in ["call", "video"]):
         return random.choice(BOT_RESPONSES["call"])
-    elif any(word in msg_lower for word in ["gift", "present", "bhejo", "send"]):
+    elif any(word in msg_lower for word in ["gift", "present", "send"]):
         return random.choice(BOT_RESPONSES["gift"])
-    elif any(word in msg_lower for word in ["naam", "name", "kaun", "who are you", "tum kaun"]):
+    elif any(word in msg_lower for word in ["name", "who are you"]):
         return random.choice(BOT_RESPONSES["name"])
-    elif any(word in msg_lower for word in ["kahan", "where", "kaha se", "location"]):
+    elif any(word in msg_lower for word in ["where", "location"]):
         return random.choice(BOT_RESPONSES["where"])
-    elif any(word in msg_lower for word in ["bye", "alvida", "tata", "chal", "jaata", "jaati"]):
+    elif any(word in msg_lower for word in ["bye", "goodbye", "see you"]):
         return random.choice(BOT_RESPONSES["bye"])
     else:
         return random.choice(BOT_RESPONSES["default"])
@@ -121,8 +120,8 @@ async def chat_with_bot(
     db=Depends(get_db)
 ):
     """
-    Chat with Hinglish AI bot 'Priya'.
-    Bot responds in Hinglish (Hindi + English mix).
+    Chat with Priya, the app's English-language bot.
+    Bot responses are always in English.
     """
     if not request.message.strip():
         raise HTTPException(status_code=400, detail="Message cannot be empty")
@@ -232,7 +231,7 @@ async def start_new_bot_session(
         "bot_name": "Priya",
         "messages": [{
             "sender": "bot",
-            "message": "Heyy! Main Priya hoon! Kaise ho aaj? 😊 Kuch baat karte hain!",
+            "message": "Hey! I'm Priya. How are you today? 😊 What would you like to talk about?",
             "timestamp": datetime.utcnow().isoformat()
         }],
         "created_at": datetime.utcnow()
@@ -241,7 +240,7 @@ async def start_new_bot_session(
     return {
         "success": True,
         "conversation_id": str(result.inserted_id),
-        "greeting": "Heyy! Main Priya hoon! Kaise ho aaj? 😊 Kuch baat karte hain!",
+        "greeting": "Hey! I'm Priya. How are you today? 😊 What would you like to talk about?",
         "bot_name": "Priya"
     }
 
@@ -272,13 +271,13 @@ async def random_match(
     if not hosts:
         return {
             "success": False,
-            "message": "Abhi koi available nahi hai. Thodi der baad try karo! 😊"
+            "message": "No one is available right now. Please try again later! 😊"
         }
 
     matched = random.choice(hosts)
     return {
         "success": True,
-        "message": f"Match mila! {matched['name']} ke saath connect ho 🎉",
+        "message": f"You matched with {matched['name']}! 🎉",
         "matched_host": serialize_doc(matched),
         "price_per_minute": matched["price_per_minute"],
         "action": "initiate_call"

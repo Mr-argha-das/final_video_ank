@@ -36,21 +36,39 @@ class _SplashScreenState extends State<SplashScreen> {
         width: double.infinity,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [AppTheme.bg, Color(0xFF1F1B3A)],
+            colors: [Color(0xFF0D0618), Color(0xFF2A123C)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
         ),
-        child: const Column(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('🎥', style: TextStyle(fontSize: 72)),
-            SizedBox(height: 16),
-            Text('VideoCall App', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: AppTheme.primary)),
-            SizedBox(height: 8),
-            Text('Connect. Talk. Earn levels. 🚀', style: TextStyle(color: AppTheme.textMuted)),
-            SizedBox(height: 32),
-            CircularProgressIndicator(color: AppTheme.primary, strokeWidth: 3),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFFFF4FC3), width: 5),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFFFF4FC3).withOpacity(0.45),
+                    blurRadius: 30,
+                    spreadRadius: 3,
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Image.asset(
+                  'assets/logo/default_logo.png',
+                  width: 300,
+                  height: 300,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(height: 28),
+            const CircularProgressIndicator(color: Color(0xFFFF4FC3), strokeWidth: 3),
           ],
         ),
       ),

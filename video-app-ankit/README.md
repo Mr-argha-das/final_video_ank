@@ -8,7 +8,10 @@ FastAPI + MongoDB backend for a video calling app with admin panel.
 
 ```bash
 # 1. MongoDB chalao (localhost:27017)
-# 2. Run karo:
+# 2. OCR ke liye tesseract install karo (deposit screenshot verification):
+#    Ubuntu/Debian: sudo apt install tesseract-ocr
+#    macOS:         brew install tesseract
+# 3. Run karo:
 bash start.sh
 
 # Ya manually:
@@ -81,22 +84,31 @@ uvicorn main:app --reload
 |--------|----------|-------------|
 | GET | `/wallet/balance` | Current balance |
 | GET | `/wallet/packages` | Coin packages list |
+| GET | `/wallet/qr` | Payment QR image + UPI id + payee name (login zaroori; 404 if QR not set) |
+| POST | `/wallet/deposit` | **QR deposit (multipart)**: `amount`, `utr`, `pack_id`? + file `screenshot` (≤5MB jpg/png/webp). Screenshot se OCR UTR verify hota hai — mismatch pe 400, duplicate UTR pe 409. Pending request banti hai (max 5/user) |
 | POST | `/wallet/recharge` | Create recharge request `{"amount": 199, "payment_method": "upi", "transaction_ref": "UPI-UTR"}` — status **pending**, coins only after admin approval |
-| GET | `/wallet/my-recharges` | My recharge request statuses |
+| GET | `/wallet/my-recharges` | My recharge request statuses (+ screenshot, UTR, reject reason) |
 | GET | `/wallet/transactions` | Transaction history |
 | POST | `/wallet/admin/credit` | Admin: Credit coins to user |
 | GET | `/wallet/admin/all-transactions` | Admin: All transactions |
-| GET | `/wallet/admin/recharges?status=pending` | Admin: Recharge requests (verify UPI payment) |
-| POST | `/wallet/admin/recharges/{id}/approve` | Admin: Approve → coins credited |
+| GET | `/wallet/admin/recharges?status=pending` | Admin: Recharge requests (screenshot_url, UTR, OCR badges ke saath) |
+| GET | `/wallet/admin/qr` | Admin: Current payment QR |
+| POST | `/wallet/admin/qr` | Admin: Upload/replace payment QR (multipart `qr_image`, optional `upi_id`, `payee_name`) |
+| POST | `/wallet/admin/recharges/{id}/approve` | Admin: Approve → coins credited (UTR duplicate re-check ke saath) |
 | POST | `/wallet/admin/recharges/{id}/reject` | Admin: Reject with reason |
 
-#### 💳 Recharge Flow (secure):
+#### 💳 Recharge Flow (QR + screenshot + UTR verification):
 ```
-1. POST /wallet/recharge {"amount": 199} → request pending, app shows pay_to_upid
-2. User pays to that UPI ID, transaction_ref (UTR) submit karta hai
-3. Admin panel → Wallet → Pending Recharge Requests → verify → Approve
-4. Coins credited atomically (double-approve impossible)
+1. Admin → UPI/UPID page → Payment QR upload karo (optional UPI ID + payee name)
+2. User app → Wallet → pack/custom amount → QR scan karo, UPI se pay karo
+3. User payment ka screenshot + UTR (12-22 chars) submit karta hai:
+   POST /wallet/deposit — backend screenshot se OCR karke UTR verify karta hai
+   (typed UTR screenshot me hona chahiye; mismatch/no-OCR → 400, duplicate → 409)
+4. Admin panel → Wallet → Pending Requests → screenshot dekh ke Approve/Reject
+5. Approve pe coins credit (atomic — double-approve impossible)
 ```
+> OCR ke liye system pe `tesseract-ocr` install hona chahiye. `OCR_STRICT=false`
+> (.env) se unmatched UTR wali requests bhi ban sakti hain (admin manual review).
 
 #### 💳 Coin Packages:
 | Price | Coins | Bonus |
@@ -230,6 +242,9 @@ ADMIN_PASSWORD=your-strong-admin-password
 ## 🔒 Security Notes
 
 - `/api/v1/upid/*` — add/update sirf **admin**, get ke liye login zaroori
-- Recharge coins sirf **admin approval** ke baad credit hote hain (UPI payment verify karke)
+- `/api/v1/wallet/qr` login zaroori, `/api/v1/wallet/admin/qr` sirf **admin**
+- Recharge/deposit coins sirf **admin approval** ke baad credit hote hain (payment verify karke)
+- Deposit UTR **OCR se verify** hota hai + duplicate UTR blocked (unique index + manual check)
+- Uploads me unguessable uuid filenames, Pillow verify, 5MB image cap
 - Wallet deductions **atomic** hain (race-safe)
 - Call billing **server-side time based** hai

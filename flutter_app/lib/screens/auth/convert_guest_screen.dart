@@ -28,7 +28,7 @@ class _ConvertGuestScreenState extends State<ConvertGuestScreen> {
 
   Future<void> _convert() async {
     if (_name.text.trim().isEmpty || _mobile.text.trim().length != 10 || _password.text.length < 4) {
-      showSnack(context, 'Name, 10-digit mobile, aur 4+ char password daalo', error: true);
+      showSnack(context, 'Enter your name, a 10-digit mobile number, and a password with at least 4 characters', error: true);
       return;
     }
     try {
@@ -38,7 +38,7 @@ class _ConvertGuestScreenState extends State<ConvertGuestScreen> {
             password: _password.text,
           );
       if (!mounted) return;
-      showSnack(context, '🎉 Account upgraded! Sab features unlocked.');
+      showSnack(context, '🎉 Account upgraded! All features are now unlocked.');
       Navigator.of(context).pop();
     } on ApiException catch (e) {
       if (mounted) showSnack(context, e.message, error: true);
@@ -59,7 +59,7 @@ class _ConvertGuestScreenState extends State<ConvertGuestScreen> {
           children: [
             const Text('🚀', textAlign: TextAlign.center, style: TextStyle(fontSize: 56)),
             const SizedBox(height: 8),
-            const Text('Guest mode me calls, gifts, wallet locked hain.\nRegister karke sab unlock karo!',
+            const Text('Calls, gifts, and the wallet are locked in guest mode.\nRegister to unlock all features!',
                 textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, height: 1.5)),
             const SizedBox(height: 28),
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'Full Name')),
