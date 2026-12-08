@@ -189,7 +189,7 @@ class CallProvider extends ChangeNotifier {
       final data = await api.postJson('${AppConfig.apiPrefix}/calls/answer/$callId', {});
       if (state != CallState.connecting) return; // cancelled meanwhile
       if (data['success'] != true) {
-        _finishLocally(CallEndReason.error, message: data['message']?.toString() ?? 'Call connect nahi ho payi');
+        _finishLocally(CallEndReason.error, message: data['message']?.toString() ?? 'Could not connect the call');
         return;
       }
       if (data['balance'] is num) _serverBalance = (data['balance'] as num).toDouble();
@@ -209,7 +209,7 @@ class CallProvider extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (state == CallState.connecting) {
-        _finishLocally(CallEndReason.error, message: 'Call connect nahi ho payi — network check karo');
+      _finishLocally(CallEndReason.error, message: 'Could not connect the call. Please check your network.');
         if (callId != null) _endOnServer(callId!);
       }
     } finally {

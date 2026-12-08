@@ -30,7 +30,7 @@ Future<bool> requireRegistered(BuildContext context) async {
           const SizedBox(height: 12),
           const Text('Guests can\'t use this feature', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
           const SizedBox(height: 8),
-          const Text('Calls, gifts aur wallet ke liye register karo', style: TextStyle(color: AppTheme.textMuted)),
+          const Text('Register to use calls, gifts, and your wallet', style: TextStyle(color: AppTheme.textMuted)),
           const SizedBox(height: 20),
           SizedBox(
             width: double.infinity,
@@ -256,23 +256,6 @@ class _HostDetailScreenState extends State<HostDetailScreen> {
                                 if (h.city.isNotEmpty) ...[
                                   const SizedBox(width: 10),
                                   Text('📍 ${h.city}', style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
-                                ],
-                                if (h.country.isNotEmpty) ...[
-                                  const SizedBox(width: 10),
-                                  Text('🌍 ${h.country}', style: const TextStyle(fontSize: 13, color: AppTheme.textMuted)),
-                                ],
-                                if (h.hostType.isNotEmpty) ...[
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.primary.withOpacity(0.12),
-                                      borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: AppTheme.primary.withOpacity(0.5)),
-                                    ),
-                                    child: Text('${h.hostType}',
-                                        style: const TextStyle(fontSize: 11, color: AppTheme.primary, fontWeight: FontWeight.w700)),
-                                  ),
                                 ],
                               ],
                             ),
@@ -547,7 +530,7 @@ class _VideoViewerState extends State<_VideoViewer> {
       appBar: AppBar(backgroundColor: Colors.black, title: Text(widget.title)),
       body: Center(
         child: _failed
-            ? const Text('🎥 Video load nahi ho payi', style: TextStyle(color: Colors.white70))
+            ? const Text('🎥 Could not load video', style: TextStyle(color: Colors.white70))
             : !_vp.value.isInitialized
                 ? const CircularProgressIndicator(color: AppTheme.primary)
                 : GestureDetector(

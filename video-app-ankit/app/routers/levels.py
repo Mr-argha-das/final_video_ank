@@ -19,13 +19,13 @@ LEVEL_DETAILS = [
 ]
 
 XP_ACTIONS = [
-    {"action": "call_made", "xp": 10, "description": "Video call karo"},
-    {"action": "gift_sent", "xp": 15, "description": "Gift bhejo"},
-    {"action": "chat_message", "xp": 1, "description": "Bot se baat karo"},
-    {"action": "daily_login", "xp": 5, "description": "Roz login karo"},
-    {"action": "profile_complete", "xp": 50, "description": "Profile complete karo"},
-    {"action": "call_received", "xp": 5, "description": "Call receive karo"},
-    {"action": "gift_received", "xp": 8, "description": "Gift receive karo"},
+    {"action": "call_made", "xp": 10, "description": "Make a video call"},
+    {"action": "gift_sent", "xp": 15, "description": "Send a gift"},
+    {"action": "chat_message", "xp": 1, "description": "Chat with the bot"},
+    {"action": "daily_login", "xp": 5, "description": "Log in daily"},
+    {"action": "profile_complete", "xp": 50, "description": "Complete your profile"},
+    {"action": "call_received", "xp": 5, "description": "Receive a call"},
+    {"action": "gift_received", "xp": 8, "description": "Receive a gift"},
 ]
 
 @router.get("/my-level")

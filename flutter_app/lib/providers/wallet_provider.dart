@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
 import '../models/models.dart';
@@ -14,10 +15,8 @@ class WalletProvider extends ChangeNotifier {
   List<TxnItem> transactions = [];
   List<RechargeItem> recharges = [];
   String payToUpid = '';
-
-  /// Admin-uploaded payment QR (image + optional UPI id / payee name).
-  PaymentQr? paymentQr;
-  String? qrError;
+  String? paymentQrUrl;
+  String? payeeName;
 
   bool loading = false;
   bool submitting = false;
@@ -27,85 +26,69 @@ class WalletProvider extends ChangeNotifier {
     loading = true;
     error = null;
     notifyListeners();
-    // Har loader alag se guard — ek fail hone pe baaki phir bhi load hon
-    // (warna sirf ek request fail hone par poora wallet blank ho jaata tha).
-    await Future.wait([
-      _guard(_loadPackages),
-      _guard(_loadTransactions),
-      _guard(_loadRecharges),
-      _guard(_loadUpid),
-      _guard(auth.refreshUser),
-    ]);
-    loading = false;
-    notifyListeners();
-  }
-
-  Future<void> _guard(Future<void> Function() job) async {
     try {
-      await job();
+      await Future.wait([
+        _loadPackages(),
+        _loadTransactions(),
+        _loadRecharges(),
+        _loadPaymentQr(),
+        auth.refreshUser(),
+      ]);
     } catch (e) {
-      error ??= e.toString();
+      error = e.toString();
+    } finally {
+      loading = false;
+      notifyListeners();
     }
   }
 
   Future<void> _loadPackages() async {
     final data = await api.get('${AppConfig.apiPrefix}/wallet/packages');
-    // Backend `packages` list deta hai; defensive: map ho to values use karo
-    final raw = data['packages'];
-    final List<dynamic> list =
-        raw is List ? raw : (raw is Map ? raw.values.toList() : const <dynamic>[]);
-    packages = list
-        .whereType<Map>()
+    packages = ((data['packages'] ?? []) as List)
         .map((e) => CoinPackage.fromJson(Map<String, dynamic>.from(e)))
         .toList();
   }
 
   Future<void> _loadTransactions() async {
-    final data = await api.get('${AppConfig.apiPrefix}/wallet/transactions', query: {'limit': '50'});
-    transactions = ((data['transactions'] ?? []) as List).map((e) => TxnItem.fromJson(Map<String, dynamic>.from(e))).toList();
+    final data = await api.get('${AppConfig.apiPrefix}/wallet/transactions',
+        query: {'limit': '50'});
+    transactions = ((data['transactions'] ?? []) as List)
+        .map((e) => TxnItem.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   Future<void> _loadRecharges() async {
     try {
-      final data = await api.get('${AppConfig.apiPrefix}/wallet/my-recharges', query: {'limit': '20'});
-      recharges = ((data['recharges'] ?? []) as List).map((e) => RechargeItem.fromJson(Map<String, dynamic>.from(e))).toList();
+      final data = await api.get('${AppConfig.apiPrefix}/wallet/my-recharges',
+          query: {'limit': '20'});
+      recharges = ((data['recharges'] ?? []) as List)
+          .map((e) => RechargeItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
     } catch (_) {
       recharges = [];
     }
   }
 
-  Future<void> _loadUpid() async {
-    try {
-      final data = await api.get('${AppConfig.apiPrefix}/upid/get');
-      payToUpid = (data['upid'] ?? '').toString();
-    } catch (_) {
-      payToUpid = '';
-    }
-  }
-
-  /// Payment QR load karo (sheet open hone pe — provider me cache rehta hai).
-  Future<void> loadPaymentQr() async {
+  Future<void> _loadPaymentQr() async {
     try {
       final data = await api.get('${AppConfig.apiPrefix}/wallet/qr');
-      paymentQr = PaymentQr.fromJson(Map<String, dynamic>.from(data));
-      qrError = null;
-    } on ApiException catch (e) {
-      paymentQr = null;
-      qrError = e.status == 404 ? 'Admin ne abhi payment QR upload nahi kiya' : e.message;
+      paymentQrUrl = data['qr_url'] == null
+          ? null
+          : '${AppConfig.baseUrl}${data['qr_url']}';
+      payToUpid = (data['upi_id'] ?? '').toString();
+      payeeName = data['payee_name']?.toString();
     } catch (_) {
-      paymentQr = null;
-      qrError = 'QR load nahi ho paya — internet check karo';
+      payToUpid = '';
+      paymentQrUrl = null;
+      payeeName = null;
     }
-    notifyListeners();
   }
 
-  /// QR deposit request bhejo (screenshot + UTR) — coins sirf admin approval
-  /// ke baad credit hote hain. 400/409 errors ApiException me aate hain.
-  Future<Map<String, dynamic>> submitDeposit({
-    required num amount,
-    String? packId,
+  /// Payment proof aur UTR server par validate hone ke baad deposit request banti hai.
+  Future<RechargeItem> createRecharge({
+    required CoinPackage pack,
     required String utr,
-    required List<int> screenshotBytes,
+    required Uint8List screenshotBytes,
     required String screenshotName,
   }) async {
     submitting = true;
@@ -115,36 +98,19 @@ class WalletProvider extends ChangeNotifier {
         'POST',
         '${AppConfig.apiPrefix}/wallet/deposit',
         fields: {
-          'amount': amount.toString(),
+          'amount': pack.price.toString(),
           'utr': utr,
-          if (packId != null && packId.isNotEmpty) 'pack_id': packId,
+          if (pack.id != 'custom') 'pack_id': pack.id,
         },
-        files: [ApiFile('screenshot', screenshotBytes, screenshotName)],
+        files: [
+          http.MultipartFile.fromBytes('screenshot', screenshotBytes,
+              filename: screenshotName)
+        ],
       );
-      await _loadRecharges();
-      await auth.refreshUser().catchError((_) {});
-      return Map<String, dynamic>.from(data);
-    } finally {
-      submitting = false;
-      notifyListeners();
-    }
-  }
-
-  /// Recharge request create karo — coins tabhi milenge jab admin approve kare.
-  Future<RechargeItem> createRecharge({required num amount, String? transactionRef}) async {
-    submitting = true;
-    notifyListeners();
-    try {
-      final data = await api.postJson('${AppConfig.apiPrefix}/wallet/recharge', {
-        'amount': amount,
-        'payment_method': 'upi',
-        if (transactionRef != null && transactionRef.isNotEmpty) 'transaction_ref': transactionRef,
-      });
-      if (data['pay_to_upid'] != null) payToUpid = data['pay_to_upid'].toString();
       await _loadRecharges();
       return RechargeItem(
         id: (data['request_id'] ?? '').toString(),
-        amountInr: amount,
+        amountInr: pack.price,
         coins: (data['coins_to_receive'] as num?)?.toInt() ?? 0,
         status: 'pending',
       );

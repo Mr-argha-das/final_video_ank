@@ -6,18 +6,16 @@ import '../../models/models.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/inbox_provider.dart';
-import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/recharge_prompt.dart';
 import '../../widgets/widgets.dart';
 import '../call/call_screen.dart';
 import '../home/host_detail_screen.dart';
-import '../wallet/wallet_screen.dart';
 
 /// Chat page with one host (opened from the Inbox tab or a host profile).
 ///
-/// AI bot talks as the admin-configured host persona in Hindi / English /
-/// Hinglish. Header has the video call button + wallet chip. Host messages
+/// AI bot talks as the admin-configured host persona. Header has the video
+/// call button and wallet chip. Host messages
 /// pushed by the backend (video call button) appear in this thread.
 class ChatScreen extends StatefulWidget {
   /// null = default Priya persona.
@@ -38,10 +36,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   static const _quickReplies = [
     'Hi! 👋',
-    'Kaise ho? 😊',
+    'How are you? 😊',
     'Tell me about yourself',
-    'आप कहाँ से हो?',
-    'Kya kar rahi ho?',
+    'Where are you from?',
+    'What are you doing?',
   ];
 
   @override
@@ -86,34 +84,19 @@ class _ChatScreenState extends State<ChatScreen> {
     if (text.isEmpty) return;
     _input.clear();
     final cp = context.read<ChatProvider>();
+    final f = cp.send(text);
     _scrollDown();
-    try {
-      await cp.send(text);
-    } on ApiException catch (e) {
-      // Chat lock: user ne kabhi recharge nahi kiya → 402 RECHARGE_REQUIRED
-      if (e.status == 402) {
-        if (mounted) {
-          showSnack(context, 'Chat unlock karne ke liye pehle talktime recharge karo', error: true);
-          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WalletScreen()));
-        }
-      } else {
-        if (mounted) showSnack(context, e.message, error: true);
-      }
-    } catch (e) {
-      if (mounted) showSnack(context, 'Message send nahi ho paya: $e', error: true);
-    } finally {
-      _scrollDown();
-    }
+    await f;
+    _scrollDown();
   }
 
-  /// Video call — har click backend tak jaata hai (host ka message Inbox me aata hai).
-  /// Balance kam ho toh CallScreen khud recharge prompt dikhata hai.
+  /// Start a video call and refresh the host message when the call ends.
   Future<void> _startCall(Host host) async {
     if (!await requireRegistered(context)) return;
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CallScreen(host: host)));
     if (!mounted) return;
-    await context.read<ChatProvider>().refresh(); // host ka call message dikhao
+    await context.read<ChatProvider>().refresh();
     _scrollDown();
   }
 
@@ -151,7 +134,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       mine && cp.sending
                           ? 'typing…'
                           : (host?.isOnline ?? true)
-                              ? 'Online • Hindi · English · Hinglish'
+                              ? 'Online • English chat'
                               : 'Offline • chat available',
                       style: TextStyle(
                         fontSize: 11,
@@ -173,7 +156,7 @@ class _ChatScreenState extends State<ChatScreen> {
             IconButton(
               tooltip: 'Video call',
               icon: Icon(Icons.videocam_rounded, color: host.isOnline ? AppTheme.primary : AppTheme.textMuted, size: 28),
-              onPressed: host.isOnline ? () => _startCall(host) : () => showSnack(context, '${host.name} abhi offline hai'),
+              onPressed: host.isOnline ? () => _startCall(host) : () => showSnack(context, '${host.name} is offline'),
             ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, color: AppTheme.textMuted),
@@ -198,7 +181,7 @@ class _ChatScreenState extends State<ChatScreen> {
             child: loading
                 ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
                 : mine && cp.error != null && messages.isEmpty
-                    ? EmptyView(emoji: '💬', title: 'Chat load nahi hui', subtitle: cp.error)
+                    ? EmptyView(emoji: '💬', title: 'Could not load chat', subtitle: cp.error)
                     : ListView.builder(
                         controller: _scroll,
                         padding: const EdgeInsets.all(14),
@@ -234,7 +217,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       maxLength: 1000,
                       decoration: InputDecoration(
                         counterText: '',
-                        hintText: '$name se Hindi / English me baat karo…',
+                        hintText: 'Message $name in English…',
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       ),
                       onSubmitted: (_) => _send(),
@@ -307,7 +290,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
                 const SizedBox(height: 2),
                 Text(
-                  enough ? '🪙${host.priceLabel}/min · ~$minutes min talk time' : '🪙${host.priceLabel}/min · balance kam hai',
+                  enough ? '🪙${host.priceLabel}/min · ~$minutes min talk time' : '🪙${host.priceLabel}/min · low balance',
                   style: TextStyle(fontSize: 11.5, color: enough ? AppTheme.textMuted : AppTheme.danger),
                 ),
               ],

@@ -4,13 +4,14 @@ import '../config/app_config.dart';
 String mediaUrl(String? path) {
   if (path == null || path.isEmpty) return '';
   if (path.startsWith('http')) return path;
-  return '${AppConfig.origin}$path';
+  return '${AppConfig.baseUrl}$path';
 }
 
 num _num(dynamic v, [num fallback = 0]) => v is num ? v : fallback;
 
-List<String> _urlList(dynamic v) =>
-    v is List ? v.map((e) => mediaUrl(e?.toString())).where((e) => e.isNotEmpty).toList() : const <String>[];
+List<String> _urlList(dynamic v) => v is List
+    ? v.map((e) => mediaUrl(e?.toString())).where((e) => e.isNotEmpty).toList()
+    : const <String>[];
 
 class Host {
   final String id;
@@ -29,9 +30,6 @@ class Host {
   final String city;
   final List<String> images;
   final List<String> videos;
-  final String country;
-  final String hostType;
-  final List<String> languages;
 
   /// Admin-uploaded video that plays during a call (after the connecting screen).
   final String callVideo;
@@ -59,9 +57,6 @@ class Host {
     this.previewVideo = '',
     this.description = '',
     this.city = '',
-    this.country = '',
-    this.hostType = '',
-    this.languages = const [],
     this.images = const [],
     this.videos = const [],
     this.callVideo = '',
@@ -84,18 +79,18 @@ class Host {
         levelTitle: (j['level_title'] ?? 'Newcomer').toString(),
         pricePerMinute: _num(j['price_per_minute'], 10).toDouble(),
         bio: (j['bio'] ?? '').toString(),
-        interests: j['interests'] is List ? (j['interests'] as List).map((e) => e.toString()).toList() : const [],
+        interests: j['interests'] is List
+            ? (j['interests'] as List).map((e) => e.toString()).toList()
+            : const [],
         language: j['language']?.toString(),
         profilePic: mediaUrl(j['profile_picture']?.toString()),
         previewVideo: mediaUrl(j['preview_video']?.toString()),
         description: (j['description'] ?? '').toString(),
         city: (j['city'] ?? '').toString(),
-        country: (j['country'] ?? '').toString(),
-        hostType: (j['host_type'] ?? '').toString(),
-        languages: j['languages'] is List ? (j['languages'] as List).map((e) => e.toString()).toList() : const [],
         images: _urlList(j['images']),
         videos: _urlList(j['videos']),
-        callVideo: mediaUrl((j['call_video'] ?? j['preview_video'])?.toString()),
+        callVideo:
+            mediaUrl((j['call_video'] ?? j['preview_video'])?.toString()),
         hasBot: j['has_bot'] != false,
         botGreeting: (j['bot_greeting'] ?? '').toString(),
         isOnline: j['is_online'] == true,
@@ -107,8 +102,11 @@ class Host {
       );
 
   /// Video to play during calls: dedicated call video → preview → first gallery video.
-  String get playableCallVideo =>
-      callVideo.isNotEmpty ? callVideo : (previewVideo.isNotEmpty ? previewVideo : (videos.isNotEmpty ? videos.first : ''));
+  String get playableCallVideo => callVideo.isNotEmpty
+      ? callVideo
+      : (previewVideo.isNotEmpty
+          ? previewVideo
+          : (videos.isNotEmpty ? videos.first : ''));
 
   /// All photos for the profile gallery (profile pic first, no duplicates).
   List<String> get galleryImages {
@@ -129,9 +127,15 @@ class Host {
     return out;
   }
 
-  String get priceLabel => pricePerMinute % 1 == 0 ? pricePerMinute.toInt().toString() : pricePerMinute.toStringAsFixed(1);
+  String get priceLabel => pricePerMinute % 1 == 0
+      ? pricePerMinute.toInt().toString()
+      : pricePerMinute.toStringAsFixed(1);
 
-  String get genderEmoji => gender == 'male' ? '👨' : gender == 'female' ? '👩' : '🙂';
+  String get genderEmoji => gender == 'male'
+      ? '👨'
+      : gender == 'female'
+          ? '👩'
+          : '🙂';
 }
 
 class GiftItem {
@@ -164,40 +168,25 @@ class GiftItem {
 class CoinPackage {
   final String id;
   final String label;
-  final num payAmount;      // ₹ pay karne wali rashi
-  final int getAmount;      // base coins milne wali rashi
+  final int coins;
+  final num price;
   final int bonus;
-  final bool isBest;
 
-  CoinPackage({required this.id, this.label = '', required this.payAmount, required this.getAmount, this.bonus = 0, this.isBest = false});
+  CoinPackage(
+      {required this.id,
+      required this.label,
+      required this.coins,
+      required this.price,
+      this.bonus = 0});
 
-  /// Total coins credited (base + bonus) — server bhi yahi credit karta hai.
-  int get totalCoins => getAmount + bonus;
+  int get totalCoins => coins + bonus;
 
-  /// Backend `price/coins/bonus/label` deta hai; purana app format
-  /// `pay_amount/get_amount/is_best` bhi supported hai (dono keys).
   factory CoinPackage.fromJson(Map<String, dynamic> j) => CoinPackage(
         id: (j['id'] ?? '').toString(),
         label: (j['label'] ?? '').toString(),
-        payAmount: _num(j['pay_amount'] ?? j['price']),
-        getAmount: _num(j['get_amount'] ?? j['coins']).toInt(),
+        coins: _num(j['coins']).toInt(),
+        price: _num(j['price']),
         bonus: _num(j['bonus']).toInt(),
-        isBest: (j['is_best'] == true),
-      );
-}
-
-/// Admin-uploaded payment QR (GET /wallet/qr) — recharge payment screen pe dikhta hai.
-class PaymentQr {
-  final String qrUrl;
-  final String? upiId;
-  final String? payeeName;
-
-  const PaymentQr({required this.qrUrl, this.upiId, this.payeeName});
-
-  factory PaymentQr.fromJson(Map<String, dynamic> j) => PaymentQr(
-        qrUrl: mediaUrl(j['qr_url']?.toString()),
-        upiId: j['upi_id']?.toString(),
-        payeeName: j['payee_name']?.toString(),
       );
 }
 
@@ -208,7 +197,12 @@ class TxnItem {
   final String status;
   final DateTime? date;
 
-  TxnItem({required this.type, required this.amount, this.description = '', this.status = 'success', this.date});
+  TxnItem(
+      {required this.type,
+      required this.amount,
+      this.description = '',
+      this.status = 'success',
+      this.date});
 
   bool get isCredit => type == 'credit';
 
@@ -245,7 +239,7 @@ class RechargeItem {
   factory RechargeItem.fromJson(Map<String, dynamic> j) => RechargeItem(
         id: (j['id'] ?? j['_id'] ?? '').toString(),
         amountInr: _num(j['amount_inr']),
-        coins: _num(j['coins_to_credit']).toInt(),
+        coins: _num(j['approved_coins'] ?? j['coins_to_credit']).toInt(),
         bonus: _num(j['bonus_coins']).toInt(),
         status: (j['status'] ?? 'pending').toString(),
         ref: j['transaction_ref']?.toString(),
@@ -300,7 +294,8 @@ class ChatMsg {
   /// '' = normal chat; 'call' / 'low_balance' = host ka auto message (video call button)
   final String kind;
 
-  ChatMsg({required this.sender, required this.text, this.time, this.kind = ''});
+  ChatMsg(
+      {required this.sender, required this.text, this.time, this.kind = ''});
 
   bool get isUser => sender == 'user';
   bool get isCallMessage => kind == 'call' || kind == 'low_balance';
@@ -346,7 +341,9 @@ class InboxItem {
         name: (j['name'] ?? 'Host').toString(),
         avatar: mediaUrl(j['avatar']?.toString()),
         isOnline: j['is_online'] != false,
-        host: j['host'] is Map ? Host.fromJson(Map<String, dynamic>.from(j['host'])) : null,
+        host: j['host'] is Map
+            ? Host.fromJson(Map<String, dynamic>.from(j['host']))
+            : null,
         conversationId: j['conversation_id']?.toString(),
         lastMessage: (j['last_message'] ?? '').toString(),
         lastSender: (j['last_sender'] ?? '').toString(),
@@ -382,7 +379,6 @@ class LeaderboardUser {
       );
 }
 
-
 /// Runtime settings configured by admin (GET /settings/app).
 class AppSettings {
   final int connectingSeconds;
@@ -405,10 +401,13 @@ class AppSettings {
 
   factory AppSettings.fromJson(Map<String, dynamic> j) => AppSettings(
         connectingSeconds: _num(j['connecting_seconds'], 10).toInt(),
-        billingTickSeconds: _num(j['billing_tick_seconds'], 5).toInt().clamp(2, 60).toInt(),
+        billingTickSeconds:
+            _num(j['billing_tick_seconds'], 5).toInt().clamp(2, 60).toInt(),
         incomingCallEnabled: j['incoming_call_enabled'] != false,
-        incomingCallIntervalSeconds: _num(j['incoming_call_interval_seconds'], 300).toInt(),
-        incomingRingTimeoutSeconds: _num(j['incoming_ring_timeout_seconds'], 30).toInt(),
+        incomingCallIntervalSeconds:
+            _num(j['incoming_call_interval_seconds'], 300).toInt(),
+        incomingRingTimeoutSeconds:
+            _num(j['incoming_ring_timeout_seconds'], 30).toInt(),
         priyaHostId: j['priya_host_id']?.toString(),
         priyaName: (j['priya_name'] ?? 'Priya').toString(),
       );
@@ -440,7 +439,9 @@ class ChatPersona {
         isDefault: j['is_default'] == true,
         avatar: mediaUrl(j['avatar']?.toString()),
         greeting: (j['greeting'] ?? '').toString(),
-        host: j['host'] is Map ? Host.fromJson(Map<String, dynamic>.from(j['host'])) : null,
+        host: j['host'] is Map
+            ? Host.fromJson(Map<String, dynamic>.from(j['host']))
+            : null,
         aiPowered: j['ai_powered'] == true,
       );
 }

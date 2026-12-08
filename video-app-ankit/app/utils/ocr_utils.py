@@ -32,10 +32,6 @@ class OCRUnavailableError(Exception):
 # Ye mapping SIRF digit-like candidates pe lagti hai (spec ke hisaab se).
 _CONFUSION_MAP = str.maketrans({"O": "0", "o": "0", "I": "1", "l": "1"})
 
-# Typed UTR aur OCR candidate ke beech kitni Levenshtein mismatch ko
-# OCR noise maan ke allow karein (sirf digit-only case me).
-OCR_UTR_MAX_DISTANCE = 1
-
 # UPI UTR aam taur par 12 digits; kuch apps 12-22 alphanumeric ref dete hain.
 _UTR_MIN_LEN = 12
 _UTR_MAX_LEN = 22
@@ -161,17 +157,13 @@ def _levenshtein(a: str, b: str) -> int:
 def match_utr(typed: str, candidates: Sequence[str]) -> bool:
     """Typed UTR candidates me hona chahiye.
 
-    - exact match (normalize ke baad) — always OK
-    - digit-only case me Levenshtein <= OCR_UTR_MAX_DISTANCE ko OCR noise
-      maan ke allow
+    - exact match after normalizing whitespace and dashes
     """
     t = normalize_utr(typed)
     if not t:
         return False
     for c in candidates:
         if c == t:
-            return True
-        if t.isdigit() and c.isdigit() and _levenshtein(t, c) <= OCR_UTR_MAX_DISTANCE:
             return True
     return False
 
@@ -194,14 +186,14 @@ def ocr_image_text(image_bytes: bytes) -> str:
     """
     if pytesseract is None:
         raise OCRUnavailableError(
-            "pytesseract package install nahi hai — pip install pytesseract"
+            "The pytesseract package is not installed. Install it with: pip install pytesseract"
         )
 
     try:
         img = Image.open(io.BytesIO(image_bytes))
         img.load()
     except Exception as e:
-        raise ValueError(f"Screenshot valid image nahi hai: {e}")
+        raise ValueError(f"Invalid screenshot image: {e}")
 
     texts: List[str] = []
     for variant in _preprocess_variants(img):
@@ -210,8 +202,8 @@ def ocr_image_text(image_bytes: bytes) -> str:
                 texts.append(pytesseract.image_to_string(variant, config=f"--psm {psm}"))
             except TesseractNotFoundError:
                 raise OCRUnavailableError(
-                    "Tesseract binary nahi mili — system pe tesseract-ocr install karo "
-                    "(Ubuntu: apt install tesseract-ocr / macOS: brew install tesseract)"
+                    "Tesseract was not found. Install tesseract-ocr on the server "
+                    "(Ubuntu: apt install tesseract-ocr / macOS: brew install tesseract)."
                 )
     return "\n".join(texts)
 

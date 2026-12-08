@@ -11,6 +11,7 @@ import '../../models/models.dart';
 import '../../providers/app_settings_provider.dart';
 import '../../providers/call_provider.dart';
 import '../../services/api_service.dart';
+import '../../services/call_ring_sound.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/recharge_prompt.dart';
 import '../../widgets/widgets.dart';
@@ -48,6 +49,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     super.initState();
     _call = context.read<CallProvider>();
     _call.addListener(_onCallChanged);
+    CallRingSound.instance.playOutgoing();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
@@ -71,7 +73,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       return;
     } catch (_) {
       if (!mounted) return;
-      showSnack(context, 'Call connect nahi ho payi', error: true);
+      showSnack(context, 'Could not connect the call', error: true);
       _close();
       return;
     }
@@ -102,8 +104,11 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   void _onCallChanged() {
     if (!mounted) return;
     final vp = _vp;
-    if (_call.state == CallState.active && vp != null && vp.value.isInitialized && !vp.value.isPlaying) {
-      vp.play();
+    if (_call.state == CallState.active) {
+      CallRingSound.instance.stop();
+      if (vp != null && vp.value.isInitialized && !vp.value.isPlaying) {
+        vp.play();
+      }
     }
     if (_call.state == CallState.ended && !_handledEnd) {
       final reason = _call.endReason;
@@ -111,6 +116,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
           reason == CallEndReason.connectionLost ||
           reason == CallEndReason.error) {
         _handledEnd = true;
+        CallRingSound.instance.stop();
         vp?.pause();
         WidgetsBinding.instance.addPostFrameCallback((_) => _handleAutoEnd(reason!));
       }
@@ -121,7 +127,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
     if (!mounted) return;
     HapticFeedback.heavyImpact();
     if (reason == CallEndReason.error && (_call.summary?['duration_seconds'] ?? 0) == 0) {
-      showSnack(context, _call.endMessage ?? 'Call end ho gayi', error: true);
+      showSnack(context, _call.endMessage ?? 'The call has ended', error: true);
       _close();
       return;
     }
@@ -142,6 +148,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     _call.removeListener(_onCallChanged);
+    CallRingSound.instance.stop();
     _pulse.dispose();
     _vp?.dispose();
     // Call kabhi background me chalti na rahe (back button etc.).
@@ -190,7 +197,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: Text('${h.name} ke saath call kaisi rahi? ⭐'),
+          title: Text('How was your call with ${h.name}? ⭐'),
           content: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(
@@ -231,7 +238,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(
-                  exhausted ? 'Wallet balance khatam ho gaya — call automatically end ho gayi.' : 'Connection lost — call end ho gayi.',
+                  exhausted ? 'Your wallet balance ran out, so the call ended automatically.' : 'Connection lost. The call has ended.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppTheme.danger, fontSize: 13),
                 ),
@@ -506,7 +513,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text('⚠️ Low balance! Sirf ${call.remainingText} ki call baaki hai',
+                      child: Text('⚠️ Low balance! ${call.remainingText} of call time remaining',
                           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
                     ),
                     TextButton(

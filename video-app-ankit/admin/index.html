@@ -1675,7 +1675,7 @@ async function loadPendingRecharges() {
             <td style="color:var(--success);font-weight:700;">₹${r.amount_inr}
                 ${r.ocr_amount_match === false ? '<div style="font-size:11px;color:var(--danger);">⚠️ OCR amount mismatch</div>' : ''}
             </td>
-            <td><span style="color:var(--warning);font-weight:700;">🪙 ${r.coins_to_credit}</span>
+            <td><span style="color:var(--warning);font-weight:700;">🪙 ${r.approved_coins ?? r.coins_to_credit}</span>
                 ${r.bonus_coins ? `<div style="font-size:11px;color:var(--text-muted);">+${r.bonus_coins} bonus</div>` : ''}
             </td>
             <td style="font-size:12px;font-family:monospace;">${r.transaction_ref || '<span style="color:var(--danger)">No ref!</span>'}</td>
@@ -1705,8 +1705,15 @@ function setRechargeFilterStyles() {
 }
 
 async function approveRecharge(id, amountLabel, coins) {
-    if (!confirm(`Approve recharge ${amountLabel} → ${coins} coins? Payment verify kar liya?`)) return;
-    const data = await api(`/api/v1/wallet/admin/recharges/${id}/approve`, 'POST');
+    const entered = prompt(`Verified payment ${amountLabel}. Kitne coins credit karne hain?`, String(coins));
+    if (entered === null) return;
+    const approvedCoins = Number(entered.trim());
+    if (!Number.isInteger(approvedCoins) || approvedCoins <= 0) {
+        showToast('Valid positive coin amount enter karo', 'error');
+        return;
+    }
+    if (!confirm(`${approvedCoins} coins approve karke user ke wallet me add karein?`)) return;
+    const data = await api(`/api/v1/wallet/admin/recharges/${id}/approve`, 'POST', {coins: approvedCoins});
     if (data?.success) {
         showToast(data.message, 'success');
         loadPendingRecharges();
