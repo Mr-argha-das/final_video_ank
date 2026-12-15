@@ -45,6 +45,21 @@ async def connect_db():
         await db_instance.db.call_logs.create_index([("caller_id", 1), ("created_at", -1)])
         await db_instance.db.gifts.create_index("category")
         await db_instance.db.recharge_requests.create_index([("status", 1), ("created_at", -1)])
+        # Duplicate UTR rokne ke liye: ek hi transaction_ref pending/approved
+        # requests me dobara nahi aa sakta (rejected pe index lagu nahi hota —
+        # reject ke baad UTR dobara use ho sakta hai). $in partial index me
+        # supported nahi hai isliye $or use kiya. Manual check wallet.py me bhi hai.
+        await db_instance.db.recharge_requests.create_index(
+            "transaction_ref",
+            unique=True,
+            partialFilterExpression={
+                "$and": [
+                    {"transaction_ref": {"$type": "string"}},
+                    {"$or": [{"status": "pending"}, {"status": "approved"}]},
+                ]
+            },
+            name="txn_ref_unique_active",
+        )
         print("✅ Indexes created")
     except Exception as e:
         print(f"⚠️  Index warning (non-fatal): {e}")

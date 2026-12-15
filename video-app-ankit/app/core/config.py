@@ -13,6 +13,15 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "static/uploads"
     MAX_FILE_SIZE: int = 10485760
 
+    # QR/screenshot uploads ke liye alag (chhota) limit — 5 MB
+    MAX_IMAGE_SIZE: int = 5242880
+
+    # OCR_STRICT=true (default): typed UTR ka screenshot ke UTR se match hona
+    # zaroori hai, warna request create hi nahi hoti.
+    # OCR_STRICT=false: mismatch/no-candidate pe bhi request banti hai
+    # (ocr_matched=false flag ke saath — admin manually review karega).
+    OCR_STRICT: bool = True
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

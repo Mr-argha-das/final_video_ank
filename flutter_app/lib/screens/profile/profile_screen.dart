@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../providers/level_provider.dart';
-import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/widgets.dart';
 import '../auth/convert_guest_screen.dart';
@@ -20,12 +21,96 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  static const MethodChannel _appIconChannel = MethodChannel('app_icon_manager');
+
+  String _selectedAppIcon = 'default';
+  bool _changingIcon = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<LevelProvider>().loadMyLevel();
+      _loadSavedAppIcon();
     });
+  }
+
+  Future<void> _loadSavedAppIcon() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _selectedAppIcon = prefs.getString('selected_app_icon') ?? 'default';
+      });
+    }
+  }
+
+  Future<void> _applyAppIcon(String iconName) async {
+    setState(() => _changingIcon = true);
+    try {
+      await _appIconChannel.invokeMethod('setAppIcon', {'icon': iconName == 'default' ? null : iconName});
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('selected_app_icon', iconName);
+
+      if (mounted) {
+        setState(() => _selectedAppIcon = iconName);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('App icon change failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _changingIcon = false);
+      }
+    }
+  }
+
+  Future<void> _chooseAppIcon() async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Choose app icon'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _appIconOption(context, 'Default', 'default', const Color(0xFFFE3C72), 'N'),
+              _appIconOption(context, 'Music', 'icon_music', const Color(0xFFff4d94), '♫'),
+              _appIconOption(context, 'Calculator', 'icon_calculator', const Color(0xFF22c55e), '÷'),
+              _appIconOption(context, 'Camera', 'icon_camera', const Color(0xFFf59e0b), '◉'),
+              _appIconOption(context, 'Chat', 'icon_chat', const Color(0xFF3b82f6), '💬'),
+              _appIconOption(context, 'Maps', 'icon_maps', const Color(0xFF14b8a6), '⌖'),
+              _appIconOption(context, 'Pulse', 'icon_pulse', const Color(0xFF7c3aed), '▶'),
+              _appIconOption(context, 'Wave', 'icon_wave', const Color(0xFF06b6d4), '~'),
+              _appIconOption(context, 'Royal', 'icon_royal', const Color(0xFFF4B942), '✦'),
+              _appIconOption(context, 'Aurora', 'icon_aurora', const Color(0xFF22c55e), 'A'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (result != null) {
+      await _applyAppIcon(result);
+    }
+  }
+
+  Widget _appIconOption(BuildContext context, String label, String value, Color color, String glyph) {
+    final selected = _selectedAppIcon == value;
+    return ListTile(
+      leading: CircleAvatar(
+        radius: 20,
+        backgroundColor: color,
+        child: Text(glyph, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900)),
+      ),
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      trailing: selected ? const Icon(Icons.check, color: AppTheme.primary) : null,
+      onTap: () => Navigator.of(context).pop(value),
+    );
   }
 
   Future<void> _logout() async {
@@ -33,7 +118,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Logout?'),
-        content: const Text('Account se bahar nikal jaoge.'),
+      content: const Text('You will be logged out of your account.'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Logout')),
@@ -43,126 +128,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (ok == true && mounted) {
       await context.read<AuthProvider>().logout();
       if (mounted) {
-      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const LoginScreen()),
-        (r) => false,
-      );
-      }
-    }
-  }
-
-  Future<void> _toggleDnd() async {
-    final api = context.read<ApiService>();
-    try {
-      final cur = await api.get('/api/v1/users/me/settings');
-      final curDnd = (cur['settings']?['dnd'] == true);
-      await api.put('/api/v1/users/me/settings', {'dnd': !curDnd});
-      if (mounted) showSnack(context, 'DND ${!curDnd ? 'ON' : 'OFF'}');
-    } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message, error: true);
-    }
-  }
-
-  Future<void> _openLanguages() async {
-    final api = context.read<ApiService>();
-    String langs = '';
-    try {
-      final cur = await api.get('/api/v1/users/me/settings');
-      langs = ((cur['settings']?['languages'] ?? []) as List).join(', ');
-    } catch (_) {}
-    final ctrl = TextEditingController(text: langs);
-    if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Languages'),
-        content: TextField(
-          controller: ctrl,
-          decoration: const InputDecoration(labelText: 'Comma separated, e.g. Hindi, English'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                await context.read<ApiService>().put(
-                  '/api/v1/users/me/settings',
-                  {'languages': ctrl.text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList()},
-                );
-                if (mounted) { Navigator.of(ctx).pop(); showSnack(context, 'Languages saved'); }
-              } on ApiException catch (e) {
-                if (mounted) showSnack(context, e.message, error: true);
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openBlocked() async {
-    final api = context.read<ApiService>();
-    List blocked = [];
-    try {
-      final data = await api.get('/api/v1/users/me/blocked-hosts');
-      blocked = (data['blocked'] ?? []) as List;
-    } catch (_) {}
-    if (!mounted) return;
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Blocked & Hidden Hosts'),
-        content: SizedBox(
-          width: 300,
-          child: blocked.isEmpty
-              ? const Text('Koi host block nahi hai')
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: blocked.length,
-                  itemBuilder: (_, i) => ListTile(
-                    title: Text('${blocked[i]['host_id']} (${blocked[i]['type']})'),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.block, color: AppTheme.danger, size: 20),
-                      onPressed: () async {
-                        try {
-                          await api.delete('/api/v1/users/me/blocked-hosts/${blocked[i]['host_id']}');
-                          if (mounted) showSnack(context, 'Unblocked');
-                        } on ApiException catch (e) {
-                          if (mounted) showSnack(context, e.message, error: true);
-                        }
-                      },
-                    ),
-                  ),
-                ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Close'))],
-      ),
-    );
-  }
-
-  Future<void> _deleteAccount() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete Account?', style: TextStyle(color: AppTheme.danger)),
-        content: const Text('Account aur saara data permanently hat jayega. Ye waapas nahi laaya ja sakega.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Delete', style: TextStyle(color: AppTheme.danger))),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    try {
-      await context.read<ApiService>().delete('/api/v1/auth/me');
-      if (mounted) {
-        await context.read<AuthProvider>().logout();
         Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginScreen()), (r) => false);
+          MaterialPageRoute(builder: (_) => const LoginScreen()),
+          (r) => false,
+        );
       }
-    } on ApiException catch (e) {
-      if (mounted) showSnack(context, e.message, error: true);
     }
   }
 
@@ -300,20 +270,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
             }),
             if (auth.isGuest)
-              _menuTile(Icons.rocket_launch, 'Unlock full account', 'Calls, gifts & wallet ke liye', () {
+              _menuTile(Icons.rocket_launch, 'Unlock full account', 'Access calls, gifts, and your wallet', () {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConvertGuestScreen()));
               }, highlight: true),
             _menuTile(Icons.emoji_events, 'Leaderboard', 'Top XP users', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LeaderboardScreen()));
             }),
+            _menuTile(
+              Icons.auto_awesome,
+              'App icon',
+              _changingIcon
+                  ? 'Changing...'
+                  : (_selectedAppIcon == 'default' ? 'Default icon' : 'Custom icon selected'),
+              _chooseAppIcon,
+            ),
             _menuTile(Icons.history, 'Call history', 'Past calls & ratings', () {
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CallHistoryScreen()));
             }),
-            _menuTile(Icons.notifications_off, 'Do Not Disturb', 'Incoming call suggestions band', _toggleDnd),
-            _menuTile(Icons.language, 'Languages', 'Chat aur persona bhasha', _openLanguages),
-            _menuTile(Icons.block, 'Blocked & Hidden List', 'Blocked/hide kiye gaye hosts', _openBlocked),
-            const Divider(indent: 16, endIndent: 16),
-            _menuTile(Icons.delete_forever, 'Delete Account', 'Account aur data permanently hat jayega', _deleteAccount, danger: true),
             const Divider(indent: 16, endIndent: 16),
             _menuTile(Icons.logout, 'Logout', '', _logout, danger: true),
             const SizedBox(height: 24),

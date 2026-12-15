@@ -41,7 +41,7 @@ class _GiftSheetState extends State<_GiftSheet> {
   Future<void> _send(GiftItem gift) async {
     final auth = context.read<AuthProvider>();
     if (auth.balance < gift.coins) {
-      showSnack(context, 'Balance kam hai — wallet me recharge karo! 🪙', error: true);
+      showSnack(context, 'Your balance is too low. Recharge your wallet! 🪙', error: true);
       return;
     }
     try {

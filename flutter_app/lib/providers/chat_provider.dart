@@ -7,7 +7,7 @@ import 'auth_provider.dart';
 
 /// Inbox → host chat. AI bot talks as the admin-configured host persona
 /// (or the default Priya persona when [hostId] is null).
-/// Understands & replies in Hindi, English or Hinglish.
+/// The chat service responds in English.
 ///
 /// Threads are server-side (`GET /chat/bot/thread?host_id=`) so host messages
 /// pushed by the backend (e.g. on the video call button) show up here too.
@@ -16,7 +16,7 @@ class ChatProvider extends ChangeNotifier {
   final AuthProvider auth;
   ChatProvider(this.api, this.auth);
 
-  /// Chat me kuch naya hua (message bheja / thread khula) → Inbox refresh.
+  /// Refresh the inbox after a message is sent or a thread is opened.
   VoidCallback? onActivity;
 
   ChatPersona? persona;
@@ -38,7 +38,7 @@ class ChatProvider extends ChangeNotifier {
   Host? get callHost => persona?.host;
 
   /// Open the chat with a host (from Inbox / host profile).
-  /// [fallback] = inbox data se turant header dikhane ke liye.
+  /// [fallback] provides inbox data for the header while the thread loads.
   Future<void> open({String? hostId, ChatPersona? fallback}) async {
     final token = ++_loadToken;
     selectedHostId = hostId;
@@ -63,7 +63,7 @@ class ChatProvider extends ChangeNotifier {
         '${AppConfig.apiPrefix}/chat/bot/thread',
         query: selectedHostId == null ? null : {'host_id': selectedHostId!},
       );
-      if (token != _loadToken) return; // beech me dusri chat khul gayi
+      if (token != _loadToken) return; // Another chat was opened.
       if (data['persona'] is Map) {
         persona = ChatPersona.fromJson(Map<String, dynamic>.from(data['persona']));
       }
@@ -72,16 +72,16 @@ class ChatProvider extends ChangeNotifier {
           .map((e) => ChatMsg.fromJson(Map<String, dynamic>.from(e)))
           .toList();
       messages = msgs.isEmpty
-          ? [ChatMsg(sender: 'bot', text: persona?.greeting.isNotEmpty == true ? persona!.greeting : 'Heyy! Main $botName hoon 😊', time: DateTime.now())]
+          ? [ChatMsg(sender: 'bot', text: persona?.greeting.isNotEmpty == true ? persona!.greeting : 'Hey! I\'m $botName 😊', time: DateTime.now())]
           : msgs;
       error = null;
-      onActivity?.call(); // unread clear hua
+      onActivity?.call();
     } on ApiException catch (e) {
       if (token != _loadToken) return;
-      if (!silent) error = e.status == 403 ? 'Is host ke saath chat abhi available nahi hai' : e.message;
+      if (!silent) error = e.status == 403 ? 'Chat with this host is not available right now' : e.message;
     } catch (_) {
       if (token != _loadToken) return;
-      if (!silent) error = 'Network issue — dobara try karo';
+      if (!silent) error = 'Network error. Please try again.';
     } finally {
       if (token == _loadToken) {
         loading = false;
@@ -101,12 +101,12 @@ class ChatProvider extends ChangeNotifier {
         persona = ChatPersona.fromJson(Map<String, dynamic>.from(data['persona']));
       }
       messages = [
-        ChatMsg(sender: 'bot', text: (data['greeting'] ?? 'Heyy! 😊').toString(), time: DateTime.now()),
+        ChatMsg(sender: 'bot', text: (data['greeting'] ?? 'Hey! 😊').toString(), time: DateTime.now()),
       ];
       onActivity?.call();
     } catch (_) {
       messages = [
-        ChatMsg(sender: 'bot', text: persona?.greeting.isNotEmpty == true ? persona!.greeting : 'Heyy! Main $botName hoon 😊', time: DateTime.now()),
+        ChatMsg(sender: 'bot', text: persona?.greeting.isNotEmpty == true ? persona!.greeting : 'Hey! I\'m $botName 😊', time: DateTime.now()),
       ];
     }
     notifyListeners();
@@ -133,7 +133,7 @@ class ChatProvider extends ChangeNotifier {
       if (token == _loadToken) messages.add(ChatMsg(sender: 'bot', text: '⚠️ ${e.message}', time: DateTime.now()));
     } catch (e) {
       if (token == _loadToken) {
-        messages.add(ChatMsg(sender: 'bot', text: 'Oops! Network issue ho gaya 😅 Phir try karo!', time: DateTime.now()));
+        messages.add(ChatMsg(sender: 'bot', text: 'Oops! A network error occurred. Please try again. 😅', time: DateTime.now()));
       }
     } finally {
       sending = false;

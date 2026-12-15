@@ -461,9 +461,6 @@
                 </div>
                 <div class="nav-section">
                     <div class="nav-section-title">Other</div>
-                    <div class="nav-item" onclick="showPage('whatsapp')">
-                        <i class="fab fa-whatsapp"></i> WhatsApp
-                    </div>
                     <div class="nav-item" onclick="showPage('notifications')">
                         <i class="fas fa-bell"></i> Notifications
                     </div>
@@ -646,25 +643,80 @@
                         <div class="card-body" id="packagesDisplay"></div>
                     </div>
                 </div>
+                <!-- Payment QR (users ko app me dikhta hai) -->
                 <div class="card" style="margin-bottom:20px;">
                     <div class="card-header">
-                        <span class="card-title">🕐 Pending Recharge Requests</span>
-                        <span id="pendingRechargeCount" class="badge badge-warning">-</span>
+                        <span class="card-title">🖼️ Payment QR Code</span>
+                        <span id="qrStatusBadge" class="badge badge-warning">Loading...</span>
+                    </div>
+                    <div class="card-body">
+                        <div style="display:flex;gap:24px;flex-wrap:wrap;">
+                            <div style="flex:0 0 210px;">
+                                <div id="qrPreviewBox" style="width:210px;height:210px;background:var(--dark3);border:1px solid var(--border);border-radius:14px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                                    <img id="qrPreviewImg" src="" alt="Payment QR"
+                                        style="width:100%;height:100%;object-fit:contain;display:none;cursor:zoom-in;"
+                                        onclick="openScreenshot(this.src)">
+                                    <div id="qrPreviewEmpty" style="text-align:center;color:var(--text-muted);font-size:12px;padding:16px;">
+                                        📷<br>Abhi koi QR upload nahi hua
+                                    </div>
+                                </div>
+                                <div id="qrInfoRows" style="margin-top:12px;"></div>
+                            </div>
+                            <div style="flex:1;min-width:280px;">
+                                <div style="background:var(--dark3);border-radius:12px;padding:14px;margin-bottom:16px;border-left:3px solid var(--accent);font-size:12px;color:var(--text-muted);line-height:1.6;">
+                                    <i class="fas fa-info-circle" style="color:var(--accent);"></i>
+                                    Ye QR users ko app me payment screen par dikhta hai. User QR scan karke pay karta hai,
+                                    phir screenshot + UTR submit karta hai — approve sirf screenshot verify karne ke baad karein.
+                                </div>
+                                <div class="form-field">
+                                    <label>Upload / Replace QR (JPG/PNG/WEBP, max 5 MB)</label>
+                                    <input type="file" id="qrImageInput" accept="image/jpeg,image/png,image/webp">
+                                </div>
+                                <div class="form-field">
+                                    <label>UPI ID (optional — QR ke neeche dikhega)</label>
+                                    <input type="text" id="qrUpiInput" placeholder="e.g. business@paytm" style="font-family:monospace;">
+                                </div>
+                                <div class="form-field">
+                                    <label>Payee Name (optional)</label>
+                                    <input type="text" id="qrPayeeInput" placeholder="e.g. VideoCall Business">
+                                </div>
+                                <button class="btn btn-primary" style="width:100%;" id="uploadQrBtn" onclick="uploadPaymentQr()">
+                                    <i class="fas fa-upload"></i> Upload / Replace QR
+                                </button>
+                                <div id="qrAlert" style="margin-top:14px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-bottom:20px;">
+                    <div class="card-header">
+                        <span class="card-title">💳 Deposit Requests (QR + UPI)</span>
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                            <button class="btn btn-outline btn-sm" id="rchFilter-all" onclick="setRechargeFilter('all')">All</button>
+                            <button class="btn btn-primary btn-sm" id="rchFilter-pending" onclick="setRechargeFilter('pending')">Pending</button>
+                            <button class="btn btn-success btn-sm" id="rchFilter-approved" onclick="setRechargeFilter('approved')">Approved</button>
+                            <button class="btn btn-danger btn-sm" id="rchFilter-rejected" onclick="setRechargeFilter('rejected')">Rejected</button>
+                            <span id="pendingRechargeCount" class="badge badge-warning">-</span>
+                        </div>
                     </div>
                     <div class="table-wrap">
                         <table>
                             <thead>
                                 <tr>
                                     <th>User</th>
+                                    <th>Method</th>
                                     <th>Amount</th>
                                     <th>Coins</th>
-                                    <th>UPI Ref / UTR</th>
+                                    <th>UTR</th>
+                                    <th>Screenshot</th>
+                                    <th>OCR</th>
                                     <th>Date</th>
                                     <th>Actions</th>
                                 </tr>
                             </thead>
                             <tbody id="pendingRechargesBody">
-                                <tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">No pending requests</td></tr>
+                                <tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px;">No pending requests</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -867,72 +919,6 @@
                 </div>
             </div>
 
-            <!-- ============ WHATSAPP ============ -->
-            <div class="page" id="page-whatsapp">
-                <div class="grid-2">
-                    <!-- Current number -->
-                    <div class="card">
-                        <div class="card-header">
-                            <span class="card-title">💬 WhatsApp Support Number</span>
-                            <span id="whatsappStatusBadge" class="badge badge-warning">Loading...</span>
-                        </div>
-                        <div class="card-body">
-                            <div class="upid-display-box" id="whatsappDisplayBox">
-                                <div style="font-size:40px;margin-bottom:8px;">💬</div>
-                                <div class="upid-label">WhatsApp Number</div>
-                                <div class="upid-value" id="whatsappCurrentValue">—</div>
-                                <div id="whatsappMeta" style="font-size:12px;color:var(--text-muted);"></div>
-                            </div>
-
-                            <div class="form-field">
-                                <label>Number (with country code)</label>
-                                <input type="text" id="whatsappInput" placeholder="e.g. 919876543210"
-                                    style="font-family:monospace;font-size:15px;letter-spacing:0.5px;">
-                            </div>
-                            <div style="font-size:12px;color:var(--text-muted);margin-top:-10px;margin-bottom:16px;">
-                                Digits only, 10–15. App me floating WhatsApp button isi number pe chat kholta hai.
-                            </div>
-
-                            <button class="btn btn-success" style="width:100%;" onclick="saveWhatsapp()">
-                                <i class="fas fa-save"></i> Save Number
-                            </button>
-                            <div id="whatsappAlert" style="margin-top:14px;"></div>
-                        </div>
-                    </div>
-
-                    <!-- How it works -->
-                    <div class="card">
-                        <div class="card-header">
-                            <span class="card-title">📖 How it works</span>
-                        </div>
-                        <div class="card-body">
-                            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
-                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
-                                    <div style="font-size:28px;margin-bottom:8px;">1️⃣</div>
-                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Set Your Number</div>
-                                    <div style="font-size:12px;color:var(--text-muted);">Add your WhatsApp number here. Users see it in the app.</div>
-                                </div>
-                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
-                                    <div style="font-size:28px;margin-bottom:8px;">2️⃣</div>
-                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">User Taps the Button</div>
-                                    <div style="font-size:12px;color:var(--text-muted);">A floating WhatsApp button appears in the app.</div>
-                                </div>
-                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
-                                    <div style="font-size:28px;margin-bottom:8px;">3️⃣</div>
-                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Chat Opens</div>
-                                    <div style="font-size:12px;color:var(--text-muted);">WhatsApp opens with a pre-filled message — no typing needed.</div>
-                                </div>
-                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
-                                    <div style="font-size:28px;margin-bottom:8px;">✏️</div>
-                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Update Anytime</div>
-                                    <div style="font-size:12px;color:var(--text-muted);">Change the number here and the app picks it up on next launch.</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
         </main>
     </div>
 </div>
@@ -1114,6 +1100,17 @@
 </div>
 
 <!-- TOAST -->
+<div class="modal-overlay" id="screenshotModal">
+    <div class="modal" style="width:min(720px,92vw);">
+        <div class="modal-header">
+            <div class="modal-title">🧾 Payment Screenshot</div>
+            <button class="modal-close" onclick="closeModal('screenshotModal')">✕</button>
+        </div>
+        <img id="screenshotModalImg" src="" alt="payment screenshot"
+            style="width:100%;max-height:70vh;object-fit:contain;background:var(--dark3);border-radius:12px;">
+    </div>
+</div>
+
 <div id="toast"></div>
 
 <script>
@@ -1185,12 +1182,11 @@ const pageTitles = {
     users: ['Users', 'Manage registered and guest users'],
     hosts: ['Host Users', 'Manage hosts shown in the discover feed'],
     calls: ['Call Logs', 'All video call records'],
-    wallet: ['Wallet & Payments', 'Transactions and coin management'],
-    upid: ['UPI / UPID Settings', 'Manage your UPI payment ID for coin recharges'],
+    wallet: ['Wallet & Payments', 'Payment QR, deposit approvals & coin management'],
+    upid: ['UPI / UPID Settings', 'Manage UPI payment ID and payment QR for coin recharges'],
     gifts: ['Gifts', 'Manage gift catalog and statistics'],
     analytics: ['Analytics', 'Platform growth and revenue trends'],
-    notifications: ['Notifications', 'Send push notifications to users'],
-    whatsapp: ['WhatsApp Support', 'Number jispe users app se WhatsApp chat kholte hain']
+    notifications: ['Notifications', 'Send push notifications to users']
 };
 
 function showPage(page) {
@@ -1205,10 +1201,9 @@ function showPage(page) {
     
     const loaders = {
         users: loadUsers, hosts: loadHosts, calls: loadCalls,
-        wallet: function(){ loadWallet(); loadPendingRecharges(); },
+        wallet: function(){ loadWallet(); loadPaymentQr(); loadPendingRecharges(); },
         upid: loadUpid, gifts: loadGifts,
-        analytics: loadAnalytics, notifications: loadNotifications,
-        whatsapp: loadWhatsapp
+        analytics: loadAnalytics, notifications: loadNotifications
     };
     if (loaders[page]) loaders[page]();
 }
@@ -1217,10 +1212,9 @@ function refreshCurrentPage() {
     const loaders = {
         dashboard: loadDashboard, users: loadUsers, hosts: loadHosts,
         calls: loadCalls,
-        wallet: function(){ loadWallet(); loadPendingRecharges(); },
+        wallet: function(){ loadWallet(); loadPaymentQr(); loadPendingRecharges(); },
         upid: loadUpid, gifts: loadGifts,
-        analytics: loadAnalytics, notifications: loadNotifications,
-        whatsapp: loadWhatsapp
+        analytics: loadAnalytics, notifications: loadNotifications
     };
     if (loaders[currentPage]) loaders[currentPage]();
     showToast('Refreshed!', 'info');
@@ -1620,15 +1614,54 @@ async function creditUser() {
 }
 
 // ===================== RECHARGE APPROVALS =====================
+function ocrBadge(r) {
+    if (r.ocr_matched) {
+        return '<span class="badge badge-success" title="Screenshot ka UTR typed UTR se match hai">✅ UTR matched</span>';
+    }
+    return '<span class="badge badge-warning" title="UTR OCR se verify nahi hua — manually check karo">⚠️ manual check</span>';
+}
+
+function screenshotCell(r) {
+    if (r.screenshot_url) {
+        return `<img src="${r.screenshot_url}" onclick="openScreenshot('${r.screenshot_url}')" alt="screenshot"
+            style="width:52px;height:52px;object-fit:cover;border-radius:8px;cursor:zoom-in;border:1px solid var(--border);">`;
+    }
+    return '<span style="color:var(--text-muted);">—</span>';
+}
+
+function openScreenshot(url) {
+    document.getElementById('screenshotModalImg').src = url;
+    openModal('screenshotModal');
+}
+
+let rechargeFilter = 'pending';
+
+function setRechargeFilter(f) {
+    rechargeFilter = f;
+    ['all', 'pending', 'approved', 'rejected'].forEach(x => {
+        const b = document.getElementById('rchFilter-' + x);
+        if (b) b.style.opacity = (x === f) ? '1' : '0.55';
+    });
+    loadPendingRecharges();
+}
+
+function statusBadge(s) {
+    if (s === 'approved') return '<span class="badge badge-success">✅ Approved</span>';
+    if (s === 'rejected') return '<span class="badge badge-danger">❌ Rejected</span>';
+    return '<span class="badge badge-warning">⏳ Pending</span>';
+}
+
 async function loadPendingRecharges() {
-    const data = await api('/api/v1/wallet/admin/recharges?status=pending&limit=50');
+    const q = rechargeFilter === 'all' ? '' : `status=${rechargeFilter}&`;
+    const data = await api(`/api/v1/wallet/admin/recharges?${q}limit=50`);
     if (!data) return;
 
     document.getElementById('pendingRechargeCount').textContent = `${data.pending_count} pending`;
+    setRechargeFilterStyles();
 
     if (!data.recharges.length) {
         document.getElementById('pendingRechargesBody').innerHTML =
-            '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:20px;">No pending requests</td></tr>';
+            '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px;">Koi request nahi hai is filter me</td></tr>';
         return;
     }
 
@@ -1638,31 +1671,49 @@ async function loadPendingRecharges() {
                 <div style="font-weight:600;">${r.user_name || 'Unknown'}</div>
                 <div style="font-size:12px;color:var(--text-muted);">${r.user_mobile || r.user_id?.slice(-8) || ''}</div>
             </td>
-            <td style="color:var(--success);font-weight:700;">₹${r.amount_inr}</td>
-            <td><span style="color:var(--warning);font-weight:700;">🪙 ${r.coins_to_credit}</span>
+            <td><span class="badge ${r.payment_method === 'upi_qr' ? 'badge-blue' : 'badge-purple'}">${r.payment_method === 'upi_qr' ? '📷 QR' : '🔗 UPI'}</span></td>
+            <td style="color:var(--success);font-weight:700;">₹${r.amount_inr}
+                ${r.ocr_amount_match === false ? '<div style="font-size:11px;color:var(--danger);">⚠️ OCR amount mismatch</div>' : ''}
+            </td>
+            <td><span style="color:var(--warning);font-weight:700;">🪙 ${r.approved_coins ?? r.coins_to_credit}</span>
                 ${r.bonus_coins ? `<div style="font-size:11px;color:var(--text-muted);">+${r.bonus_coins} bonus</div>` : ''}
             </td>
-            <td style="font-size:12px;font-family:monospace;">${r.transaction_ref || '<span style="color:var(--danger)">No ref!</span>'}
-                ${r.screenshot ? `<a href="${API}${r.screenshot}" target="_blank" style="color:var(--accent);margin-left:6px;text-decoration:none;" title="Payment proof"><i class="fas fa-image"></i> Proof</a>` : ''}
-            </td>
+            <td style="font-size:12px;font-family:monospace;">${r.transaction_ref || '<span style="color:var(--danger)">No ref!</span>'}</td>
+            <td>${screenshotCell(r)}</td>
+            <td>${ocrBadge(r)}</td>
             <td style="font-size:12px;color:var(--text-muted);">${r.created_at ? new Date(r.created_at).toLocaleString('en-IN') : '-'}</td>
             <td>
+                ${r.status === 'pending' ? `
                 <div style="display:flex;gap:6px;">
                     <button class="btn btn-success btn-sm" onclick="approveRecharge('${r.id}', '₹${r.amount_inr}', ${r.coins_to_credit})">
                         <i class="fas fa-check"></i> Approve
                     </button>
                     <button class="btn btn-danger btn-sm" onclick="rejectRecharge('${r.id}')">
-                        <i class="fas fa-times"></i> Reject
+                        <i class="fas fa-times"></i> Decline
                     </button>
-                </div>
+                </div>` : statusBadge(r.status)}
             </td>
         </tr>
     `).join('');
 }
 
+function setRechargeFilterStyles() {
+    ['all', 'pending', 'approved', 'rejected'].forEach(x => {
+        const b = document.getElementById('rchFilter-' + x);
+        if (b) b.style.opacity = (x === rechargeFilter) ? '1' : '0.55';
+    });
+}
+
 async function approveRecharge(id, amountLabel, coins) {
-    if (!confirm(`Approve recharge ${amountLabel} → ${coins} coins? Payment verify kar liya?`)) return;
-    const data = await api(`/api/v1/wallet/admin/recharges/${id}/approve`, 'POST');
+    const entered = prompt(`Verified payment ${amountLabel}. Kitne coins credit karne hain?`, String(coins));
+    if (entered === null) return;
+    const approvedCoins = Number(entered.trim());
+    if (!Number.isInteger(approvedCoins) || approvedCoins <= 0) {
+        showToast('Valid positive coin amount enter karo', 'error');
+        return;
+    }
+    if (!confirm(`${approvedCoins} coins approve karke user ke wallet me add karein?`)) return;
+    const data = await api(`/api/v1/wallet/admin/recharges/${id}/approve`, 'POST', {coins: approvedCoins});
     if (data?.success) {
         showToast(data.message, 'success');
         loadPendingRecharges();
@@ -1814,43 +1865,69 @@ async function updateUpid() {
     }
 }
 
-// ===================== WHATSAPP =====================
-async function loadWhatsapp() {
-    const data = await api('/api/v1/whatsapp/get');
+// ===================== PAYMENT QR =====================
+async function loadPaymentQr() {
+    const badge = document.getElementById('qrStatusBadge');
+    const img = document.getElementById('qrPreviewImg');
+    const empty = document.getElementById('qrPreviewEmpty');
+    document.getElementById('qrAlert').innerHTML = '';
+    badge.textContent = 'Loading...';
+    badge.className = 'badge badge-warning';
+
+    const data = await api('/api/v1/wallet/admin/qr');
     if (!data) return;
 
-    const num = data.number || '';
-    if (num) {
-        document.getElementById('whatsappCurrentValue').textContent = num;
-        document.getElementById('whatsappDisplayBox').classList.add('has-upid');
-        document.getElementById('whatsappStatusBadge').textContent = '✅ Active';
-        document.getElementById('whatsappStatusBadge').className = 'badge badge-success';
-        document.getElementById('whatsappMeta').textContent = 'Live — app me floating WhatsApp button isi number pe khulega';
-        document.getElementById('whatsappInput').value = num;
+    if (data.success && data.qr) {
+        const q = data.qr;
+        img.src = q.qr_url;
+        img.style.display = 'block';
+        empty.style.display = 'none';
+        badge.textContent = '✅ Active';
+        badge.className = 'badge badge-success';
+        document.getElementById('qrInfoRows').innerHTML = `
+            ${q.upi_id ? `<div style="font-size:12px;margin-bottom:4px;"><i class="fas fa-id-card"></i> <strong style="font-family:monospace;color:var(--warning);">${q.upi_id}</strong>
+                <button class="btn btn-outline btn-sm" style="margin-left:6px;padding:2px 8px;" onclick="copyText('${q.upi_id}')"><i class="fas fa-copy"></i></button></div>` : ''}
+            ${q.payee_name ? `<div style="font-size:12px;margin-bottom:4px;"><i class="fas fa-user"></i> ${q.payee_name}</div>` : ''}
+            <div style="font-size:11px;color:var(--text-muted);"><i class="fas fa-clock"></i> Updated: ${q.updated_at ? new Date(q.updated_at).toLocaleString('en-IN') : '-'}</div>
+        `;
     } else {
-        document.getElementById('whatsappCurrentValue').textContent = '—';
-        document.getElementById('whatsappDisplayBox').classList.remove('has-upid');
-        document.getElementById('whatsappStatusBadge').textContent = '⚠️ Not Set';
-        document.getElementById('whatsappStatusBadge').className = 'badge badge-danger';
-        document.getElementById('whatsappMeta').textContent = 'No number configured — app me button kaam nahi karega';
+        img.style.display = 'none';
+        empty.style.display = 'block';
+        badge.textContent = '⚠️ Not Set';
+        badge.className = 'badge badge-danger';
+        document.getElementById('qrInfoRows').innerHTML = '';
     }
 }
 
-async function saveWhatsapp() {
-    const number = document.getElementById('whatsappInput').value.trim();
-    if (!number) { showToast('Enter a WhatsApp number', 'error'); return; }
+async function uploadPaymentQr() {
+    const file = document.getElementById('qrImageInput').files[0];
+    if (!file) { showToast('QR image select karo', 'error'); return; }
+    if (file.size > 5 * 1024 * 1024) { showToast('QR image 5 MB se chhoti honi chahiye', 'error'); return; }
 
-    const data = await api('/api/v1/whatsapp/update', 'PUT', {number});
-    if (data && data.success) {
-        showToast('WhatsApp number saved!', 'success');
-        document.getElementById('whatsappAlert').innerHTML =
-            `<div class="alert alert-success"><i class="fas fa-check-circle"></i> Number set to: <strong>${data.number}</strong></div>`;
-        loadWhatsapp();
-    } else {
-        const msg = data?.detail || 'Error saving number';
-        showToast(msg, 'error');
-        document.getElementById('whatsappAlert').innerHTML =
-            `<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> ${msg}</div>`;
+    const form = new FormData();
+    form.append('qr_image', file);
+    const upi = document.getElementById('qrUpiInput').value.trim();
+    const payee = document.getElementById('qrPayeeInput').value.trim();
+    if (upi) form.append('upi_id', upi);
+    if (payee) form.append('payee_name', payee);
+
+    const btn = document.getElementById('uploadQrBtn');
+    btn.disabled = true;
+    try {
+        const data = await api('/api/v1/wallet/admin/qr', 'POST', form, true);
+        if (data?.success) {
+            showToast('Payment QR updated!', 'success');
+            document.getElementById('qrImageInput').value = '';
+            loadPaymentQr();
+        } else {
+            const msg = data?.detail || 'QR upload failed';
+            showToast(msg, 'error');
+            document.getElementById('qrAlert').innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> ${msg}</div>`;
+        }
+    } catch (e) {
+        showToast('QR upload failed: ' + e, 'error');
+    } finally {
+        btn.disabled = false;
     }
 }
 

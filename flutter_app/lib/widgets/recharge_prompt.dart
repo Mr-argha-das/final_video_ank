@@ -39,15 +39,15 @@ Future<void> showRechargePrompt(
             ),
             const SizedBox(height: 14),
             Text(
-              exhausted ? 'Balance khatam ho gaya!' : 'Low balance',
+              exhausted ? 'Your balance has run out' : 'Low balance',
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
             ),
             const SizedBox(height: 8),
             Text(
               message ??
                   (exhausted
-                      ? 'Aapka wallet balance khatam ho gaya, isliye call end ho gayi. Baat continue karne ke liye wallet recharge karein.'
-                      : 'Call karne ke liye wallet me balance kam hai. Please recharge karein.'),
+                      ? 'Your wallet balance has run out, so the call ended. Recharge your wallet to continue talking.'
+                      : 'Your wallet balance is too low to make this call. Please recharge.'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppTheme.textMuted, height: 1.45),
             ),
@@ -85,7 +85,7 @@ Future<void> showRechargePrompt(
             const SizedBox(height: 6),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Baad mein', style: TextStyle(color: AppTheme.textMuted)),
+              child: const Text('Later', style: TextStyle(color: AppTheme.textMuted)),
             ),
           ],
         ),

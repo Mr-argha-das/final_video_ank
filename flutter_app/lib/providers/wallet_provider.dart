@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../config/app_config.dart';
 import '../models/models.dart';
@@ -14,6 +15,8 @@ class WalletProvider extends ChangeNotifier {
   List<TxnItem> transactions = [];
   List<RechargeItem> recharges = [];
   String payToUpid = '';
+  String? paymentQrUrl;
+  String? payeeName;
 
   bool loading = false;
   bool submitting = false;
@@ -28,7 +31,7 @@ class WalletProvider extends ChangeNotifier {
         _loadPackages(),
         _loadTransactions(),
         _loadRecharges(),
-        _loadUpid(),
+        _loadPaymentQr(),
         auth.refreshUser(),
       ]);
     } catch (e) {
@@ -41,90 +44,73 @@ class WalletProvider extends ChangeNotifier {
 
   Future<void> _loadPackages() async {
     final data = await api.get('${AppConfig.apiPrefix}/wallet/packages');
-    packages = ((data['packages'] ?? []) as List).map((e) => CoinPackage.fromJson(Map<String, dynamic>.from(e))).toList();
+    packages = ((data['packages'] ?? []) as List)
+        .map((e) => CoinPackage.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   Future<void> _loadTransactions() async {
-    final data = await api.get('${AppConfig.apiPrefix}/wallet/transactions', query: {'limit': '50'});
-    transactions = ((data['transactions'] ?? []) as List).map((e) => TxnItem.fromJson(Map<String, dynamic>.from(e))).toList();
+    final data = await api.get('${AppConfig.apiPrefix}/wallet/transactions',
+        query: {'limit': '50'});
+    transactions = ((data['transactions'] ?? []) as List)
+        .map((e) => TxnItem.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   Future<void> _loadRecharges() async {
     try {
-      final data = await api.get('${AppConfig.apiPrefix}/wallet/my-recharges', query: {'limit': '20'});
-      recharges = ((data['recharges'] ?? []) as List).map((e) => RechargeItem.fromJson(Map<String, dynamic>.from(e))).toList();
+      final data = await api.get('${AppConfig.apiPrefix}/wallet/my-recharges',
+          query: {'limit': '20'});
+      recharges = ((data['recharges'] ?? []) as List)
+          .map((e) => RechargeItem.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
     } catch (_) {
       recharges = [];
     }
   }
 
-  Future<void> _loadUpid() async {
+  Future<void> _loadPaymentQr() async {
     try {
-      final data = await api.get('${AppConfig.apiPrefix}/upid/get');
-      payToUpid = (data['upid'] ?? '').toString();
+      final data = await api.get('${AppConfig.apiPrefix}/wallet/qr');
+      paymentQrUrl = data['qr_url'] == null
+          ? null
+          : '${AppConfig.baseUrl}${data['qr_url']}';
+      payToUpid = (data['upi_id'] ?? '').toString();
+      payeeName = data['payee_name']?.toString();
     } catch (_) {
       payToUpid = '';
+      paymentQrUrl = null;
+      payeeName = null;
     }
   }
 
-  /// Razorpay order banayein — frontend checkout isse use karega.
-  Future<Map<String, dynamic>> createRazorpayOrder({required num payAmount, String? packId}) async {
-    submitting = true;
-    notifyListeners();
-    try {
-      final data = await api.postJson('${AppConfig.apiPrefix}/wallet/pay/create-order', {
-        if (packId != null && packId.isNotEmpty) 'pack_id': packId,
-        if (packId == null) 'amount': payAmount,
-      });
-      return Map<String, dynamic>.from(data);
-    } finally {
-      submitting = false;
-      notifyListeners();
-    }
-  }
-
-  /// Razorpay payment verify karke coins credit karo (idempotent).
-  Future<bool> verifyRazorpayPayment({
-    required String orderId,
-    required String paymentId,
-    required String signature,
+  /// Payment proof aur UTR server par validate hone ke baad deposit request banti hai.
+  Future<RechargeItem> createRecharge({
+    required CoinPackage pack,
+    required String utr,
+    required Uint8List screenshotBytes,
+    required String screenshotName,
   }) async {
     submitting = true;
     notifyListeners();
     try {
-      final data = await api.postJson('${AppConfig.apiPrefix}/wallet/pay/verify', {
-        'razorpay_order_id': orderId,
-        'razorpay_payment_id': paymentId,
-        'razorpay_signature': signature,
-      });
-      await auth.refreshUser();
-      await _loadTransactions();
-      return data['success'] == true;
-    } on ApiException catch (e) {
-      error = e.message;
-      notifyListeners();
-      return false;
-    } finally {
-      submitting = false;
-      notifyListeners();
-    }
-  }
-
-  /// Recharge request create karo — coins tabhi milenge jab admin approve kare.
-  Future<RechargeItem> createRecharge({required num amount, String? transactionRef}) async {
-    submitting = true;
-    notifyListeners();
-    try {
-      final data = await api.postJson('${AppConfig.apiPrefix}/wallet/recharge', {
-        'amount': amount,
-        'payment_method': 'upi',
-        if (transactionRef != null && transactionRef.isNotEmpty) 'transaction_ref': transactionRef,
-      });
-      if (data['pay_to_upid'] != null) payToUpid = data['pay_to_upid'].toString();
+      final data = await api.multipart(
+        'POST',
+        '${AppConfig.apiPrefix}/wallet/deposit',
+        fields: {
+          'amount': pack.price.toString(),
+          'utr': utr,
+          if (pack.id != 'custom') 'pack_id': pack.id,
+        },
+        files: [
+          http.MultipartFile.fromBytes('screenshot', screenshotBytes,
+              filename: screenshotName)
+        ],
+      );
       await _loadRecharges();
       return RechargeItem(
         id: (data['request_id'] ?? '').toString(),
-        amountInr: amount,
+        amountInr: pack.price,
         coins: (data['coins_to_receive'] as num?)?.toInt() ?? 0,
         status: 'pending',
       );

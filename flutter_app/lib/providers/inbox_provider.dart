@@ -36,7 +36,7 @@ class InboxProvider extends ChangeNotifier {
     } on ApiException catch (e) {
       error = e.message;
     } catch (_) {
-      error = 'Network issue — pull karke refresh karo';
+      error = 'Network error. Pull down to refresh.';
     } finally {
       loading = false;
       _inFlight = false;

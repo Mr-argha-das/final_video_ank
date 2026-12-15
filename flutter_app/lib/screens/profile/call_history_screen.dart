@@ -50,9 +50,9 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: AppTheme.primary))
           : _error != null
-              ? EmptyView(emoji: '📡', title: 'Load nahi hua', subtitle: _error)
+              ? EmptyView(emoji: '📡', title: 'Could not load call history', subtitle: _error)
               : _calls.isEmpty
-                  ? const EmptyView(emoji: '📞', title: 'No calls yet', subtitle: 'Discover se kisi host ko call karo')
+                  ? const EmptyView(emoji: '📞', title: 'No calls yet', subtitle: 'Discover hosts and start a call')
                   : RefreshIndicator(
                       color: AppTheme.primary,
                       onRefresh: _load,
@@ -91,7 +91,7 @@ class _CallHistoryScreenState extends State<CallHistoryScreen> {
 
   static String _statusLabel(String s) => const {
         'completed': 'completed',
-        'ended_insufficient_balance': 'balance khatam',
+        'ended_insufficient_balance': 'low balance',
         'timed_out': 'disconnected',
         'cancelled': 'cancelled',
         'rejected': 'rejected',
