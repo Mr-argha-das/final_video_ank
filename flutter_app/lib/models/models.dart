@@ -170,14 +170,15 @@ class CoinPackage {
 
   CoinPackage({required this.id, required this.payAmount, required this.getAmount, this.bonus = 0, this.isBest = false});
 
-  int get totalCoins => getAmount;
+  int get totalCoins => getAmount + bonus;
 
   factory CoinPackage.fromJson(Map<String, dynamic> j) => CoinPackage(
         id: (j['id'] ?? '').toString(),
-        payAmount: _num(j['pay_amount']),
-        getAmount: _num(j['get_amount']).toInt(),
+        // Backend `price`/`coins` bhejta hai — purana shape bhi support karte hain.
+        payAmount: _num(j['pay_amount'] ?? j['price'] ?? j['amount']),
+        getAmount: _num(j['get_amount'] ?? j['coins'] ?? j['amount']).toInt(),
         bonus: _num(j['bonus']).toInt(),
-        isBest: (j['is_best'] == true),
+        isBest: (j['is_best'] == true) || (j['isBest'] == true),
       );
 }
 

@@ -299,7 +299,7 @@ class _RechargeSheetState extends State<_RechargeSheet> {
 
   Future<void> _loadQrConfig() async {
     try {
-      final data = await ApiService().get('/api/v1/wallet/qr-config');
+      final data = await context.read<ApiService>().get('${AppConfig.apiPrefix}/wallet/qr-config');
       if (!mounted) return;
       setState(() {
         _qrImageUrl = data['qr_image_url']?.toString() ?? '';
@@ -352,6 +352,24 @@ class _RechargeSheetState extends State<_RechargeSheet> {
     }
   }
 
+  /// Bytes se asli image type patta karo — picked filename pe bharosa nahi
+  /// (image_picker jugaad kar deta hai, extension galat ho sakta hai).
+  /// Sirf JPG / PNG / WEBP allowed hain.
+  String? _sniffImageExt(List<int> b) {
+    if (b.length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return 'jpg';
+    if (b.length >= 8 &&
+        b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 &&
+        b[4] == 0x0D && b[5] == 0x0A && b[6] == 0x1A && b[7] == 0x0A) {
+      return 'png';
+    }
+    if (b.length >= 12 &&
+        b[0] == 0x52 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x46 &&
+        b[8] == 0x57 && b[9] == 0x45 && b[10] == 0x42 && b[11] == 0x50) {
+      return 'webp';
+    }
+    return null;
+  }
+
   Future<void> _submitDeposit() async {
     if (_screenshot == null) {
       showSnack(context, 'Payment ka screenshot upload karo', error: true);
@@ -361,12 +379,20 @@ class _RechargeSheetState extends State<_RechargeSheet> {
       showSnack(context, 'UTR / Transaction ID daalo', error: true);
       return;
     }
+
+    final bytes = await _screenshot!.readAsBytes();
+    final ext = _sniffImageExt(bytes);
+    if (ext == null) {
+      showSnack(context, 'Image type not supported. Sirf JPG, PNG ya WEBP screenshot allowed hai.', error: true);
+      return;
+    }
+
     final wp = context.read<WalletProvider>();
     try {
-      final bytes = await _screenshot!.readAsBytes();
+      final filename = 'screenshot_${DateTime.now().millisecondsSinceEpoch}.$ext';
       final data = await context.read<ApiService>().multipart('POST', '${AppConfig.apiPrefix}/wallet/deposit',
           fields: {'amount': widget.pack.payAmount.toString(), 'transaction_ref': _utrCtrl.text.trim()},
-          files: [ApiFile('screenshot', bytes, 'screenshot_${DateTime.now().millisecondsSinceEpoch}.jpg')]);
+          files: [ApiFile('screenshot', bytes, filename)]);
       if (!mounted) return;
       showSnack(context, data['message'] ?? 'Deposit request submit ho gaya');
       Navigator.of(context).pop();

@@ -461,6 +461,9 @@
                 </div>
                 <div class="nav-section">
                     <div class="nav-section-title">Other</div>
+                    <div class="nav-item" onclick="showPage('whatsapp')">
+                        <i class="fab fa-whatsapp"></i> WhatsApp
+                    </div>
                     <div class="nav-item" onclick="showPage('notifications')">
                         <i class="fas fa-bell"></i> Notifications
                     </div>
@@ -864,6 +867,72 @@
                 </div>
             </div>
 
+            <!-- ============ WHATSAPP ============ -->
+            <div class="page" id="page-whatsapp">
+                <div class="grid-2">
+                    <!-- Current number -->
+                    <div class="card">
+                        <div class="card-header">
+                            <span class="card-title">💬 WhatsApp Support Number</span>
+                            <span id="whatsappStatusBadge" class="badge badge-warning">Loading...</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="upid-display-box" id="whatsappDisplayBox">
+                                <div style="font-size:40px;margin-bottom:8px;">💬</div>
+                                <div class="upid-label">WhatsApp Number</div>
+                                <div class="upid-value" id="whatsappCurrentValue">—</div>
+                                <div id="whatsappMeta" style="font-size:12px;color:var(--text-muted);"></div>
+                            </div>
+
+                            <div class="form-field">
+                                <label>Number (with country code)</label>
+                                <input type="text" id="whatsappInput" placeholder="e.g. 919876543210"
+                                    style="font-family:monospace;font-size:15px;letter-spacing:0.5px;">
+                            </div>
+                            <div style="font-size:12px;color:var(--text-muted);margin-top:-10px;margin-bottom:16px;">
+                                Digits only, 10–15. App me floating WhatsApp button isi number pe chat kholta hai.
+                            </div>
+
+                            <button class="btn btn-success" style="width:100%;" onclick="saveWhatsapp()">
+                                <i class="fas fa-save"></i> Save Number
+                            </button>
+                            <div id="whatsappAlert" style="margin-top:14px;"></div>
+                        </div>
+                    </div>
+
+                    <!-- How it works -->
+                    <div class="card">
+                        <div class="card-header">
+                            <span class="card-title">📖 How it works</span>
+                        </div>
+                        <div class="card-body">
+                            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px;">
+                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
+                                    <div style="font-size:28px;margin-bottom:8px;">1️⃣</div>
+                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Set Your Number</div>
+                                    <div style="font-size:12px;color:var(--text-muted);">Add your WhatsApp number here. Users see it in the app.</div>
+                                </div>
+                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
+                                    <div style="font-size:28px;margin-bottom:8px;">2️⃣</div>
+                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">User Taps the Button</div>
+                                    <div style="font-size:12px;color:var(--text-muted);">A floating WhatsApp button appears in the app.</div>
+                                </div>
+                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
+                                    <div style="font-size:28px;margin-bottom:8px;">3️⃣</div>
+                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Chat Opens</div>
+                                    <div style="font-size:12px;color:var(--text-muted);">WhatsApp opens with a pre-filled message — no typing needed.</div>
+                                </div>
+                                <div style="background:var(--dark3);border-radius:12px;padding:16px;text-align:center;">
+                                    <div style="font-size:28px;margin-bottom:8px;">✏️</div>
+                                    <div style="font-weight:700;font-size:13px;margin-bottom:4px;">Update Anytime</div>
+                                    <div style="font-size:12px;color:var(--text-muted);">Change the number here and the app picks it up on next launch.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
         </main>
     </div>
 </div>
@@ -1120,7 +1189,8 @@ const pageTitles = {
     upid: ['UPI / UPID Settings', 'Manage your UPI payment ID for coin recharges'],
     gifts: ['Gifts', 'Manage gift catalog and statistics'],
     analytics: ['Analytics', 'Platform growth and revenue trends'],
-    notifications: ['Notifications', 'Send push notifications to users']
+    notifications: ['Notifications', 'Send push notifications to users'],
+    whatsapp: ['WhatsApp Support', 'Number jispe users app se WhatsApp chat kholte hain']
 };
 
 function showPage(page) {
@@ -1137,7 +1207,8 @@ function showPage(page) {
         users: loadUsers, hosts: loadHosts, calls: loadCalls,
         wallet: function(){ loadWallet(); loadPendingRecharges(); },
         upid: loadUpid, gifts: loadGifts,
-        analytics: loadAnalytics, notifications: loadNotifications
+        analytics: loadAnalytics, notifications: loadNotifications,
+        whatsapp: loadWhatsapp
     };
     if (loaders[page]) loaders[page]();
 }
@@ -1148,7 +1219,8 @@ function refreshCurrentPage() {
         calls: loadCalls,
         wallet: function(){ loadWallet(); loadPendingRecharges(); },
         upid: loadUpid, gifts: loadGifts,
-        analytics: loadAnalytics, notifications: loadNotifications
+        analytics: loadAnalytics, notifications: loadNotifications,
+        whatsapp: loadWhatsapp
     };
     if (loaders[currentPage]) loaders[currentPage]();
     showToast('Refreshed!', 'info');
@@ -1570,7 +1642,9 @@ async function loadPendingRecharges() {
             <td><span style="color:var(--warning);font-weight:700;">🪙 ${r.coins_to_credit}</span>
                 ${r.bonus_coins ? `<div style="font-size:11px;color:var(--text-muted);">+${r.bonus_coins} bonus</div>` : ''}
             </td>
-            <td style="font-size:12px;font-family:monospace;">${r.transaction_ref || '<span style="color:var(--danger)">No ref!</span>'}</td>
+            <td style="font-size:12px;font-family:monospace;">${r.transaction_ref || '<span style="color:var(--danger)">No ref!</span>'}
+                ${r.screenshot ? `<a href="${API}${r.screenshot}" target="_blank" style="color:var(--accent);margin-left:6px;text-decoration:none;" title="Payment proof"><i class="fas fa-image"></i> Proof</a>` : ''}
+            </td>
             <td style="font-size:12px;color:var(--text-muted);">${r.created_at ? new Date(r.created_at).toLocaleString('en-IN') : '-'}</td>
             <td>
                 <div style="display:flex;gap:6px;">
@@ -1737,6 +1811,46 @@ async function updateUpid() {
         loadUpid();
     } else {
         showToast(result?.detail || 'Error updating UPID', 'error');
+    }
+}
+
+// ===================== WHATSAPP =====================
+async function loadWhatsapp() {
+    const data = await api('/api/v1/whatsapp/get');
+    if (!data) return;
+
+    const num = data.number || '';
+    if (num) {
+        document.getElementById('whatsappCurrentValue').textContent = num;
+        document.getElementById('whatsappDisplayBox').classList.add('has-upid');
+        document.getElementById('whatsappStatusBadge').textContent = '✅ Active';
+        document.getElementById('whatsappStatusBadge').className = 'badge badge-success';
+        document.getElementById('whatsappMeta').textContent = 'Live — app me floating WhatsApp button isi number pe khulega';
+        document.getElementById('whatsappInput').value = num;
+    } else {
+        document.getElementById('whatsappCurrentValue').textContent = '—';
+        document.getElementById('whatsappDisplayBox').classList.remove('has-upid');
+        document.getElementById('whatsappStatusBadge').textContent = '⚠️ Not Set';
+        document.getElementById('whatsappStatusBadge').className = 'badge badge-danger';
+        document.getElementById('whatsappMeta').textContent = 'No number configured — app me button kaam nahi karega';
+    }
+}
+
+async function saveWhatsapp() {
+    const number = document.getElementById('whatsappInput').value.trim();
+    if (!number) { showToast('Enter a WhatsApp number', 'error'); return; }
+
+    const data = await api('/api/v1/whatsapp/update', 'PUT', {number});
+    if (data && data.success) {
+        showToast('WhatsApp number saved!', 'success');
+        document.getElementById('whatsappAlert').innerHTML =
+            `<div class="alert alert-success"><i class="fas fa-check-circle"></i> Number set to: <strong>${data.number}</strong></div>`;
+        loadWhatsapp();
+    } else {
+        const msg = data?.detail || 'Error saving number';
+        showToast(msg, 'error');
+        document.getElementById('whatsappAlert').innerHTML =
+            `<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> ${msg}</div>`;
     }
 }
 

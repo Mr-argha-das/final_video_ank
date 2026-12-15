@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../providers/inbox_provider.dart';
 import '../../services/incoming_call_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/whatsapp_fab.dart';
 
 import '../call/random_match_screen.dart';
 import '../chat/inbox_screen.dart';
@@ -62,6 +63,7 @@ class _MainShellState extends State<MainShell> {
     final unread = context.select<InboxProvider, int>((p) => p.totalUnread);
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
+      floatingActionButton: const WhatsAppFab(),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: _index,
         onTap: (i) {

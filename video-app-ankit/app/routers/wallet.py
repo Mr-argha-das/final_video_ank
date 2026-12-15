@@ -1,16 +1,80 @@
-from fastapi import APIRouter, HTTPException, Depends, Body, Query
+from fastapi import APIRouter, HTTPException, Depends, Body, Query, UploadFile, File, Form
 from datetime import datetime
 from bson import ObjectId
 from bson.errors import InvalidId
 from pymongo import ReturnDocument
 from typing import Optional, List
 from pydantic import BaseModel
+import os
+import io
+import uuid
+import aiofiles
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, get_current_admin
 from app.utils.helpers import serialize_doc
 
 router = APIRouter(prefix="/wallet", tags=["Wallet"])
+
+DEPOSIT_UPLOAD_DIR = "static/uploads/deposits"
+os.makedirs(DEPOSIT_UPLOAD_DIR, exist_ok=True)
+
+# Screenshot/QR upload ke liye allowed image types.
+ALLOWED_IMAGE_EXTS = {"jpg", "jpeg", "png", "webp"}
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+
+async def _read_valid_image(upload: UploadFile, field_label: str) -> tuple:
+    """Image validate karo: extension + content-type + size + Pillow magic.
+
+    Returns (bytes, ext). Asli filename aage nahi jaata — caller uuid se naya
+    naam banata hai (path traversal safe).
+    """
+    filename = upload.filename or ""
+    ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    if ext not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_label}: image type not supported. Only JPG, PNG or WEBP allowed.",
+        )
+
+    content_type = (upload.content_type or "").split(";")[0].strip().lower()
+    if content_type and content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_label}: image type not supported. Only JPG, PNG or WEBP allowed.",
+        )
+
+    data = await upload.read(settings.MAX_FILE_SIZE + 1)
+    if not data:
+        raise HTTPException(status_code=400, detail=f"{field_label}: empty file")
+    if len(data) > settings.MAX_FILE_SIZE:
+        max_mb = settings.MAX_FILE_SIZE // (1024 * 1024)
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_label}: file must be smaller than {max_mb} MB",
+        )
+
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(data))
+        img.verify()
+        fmt = getattr(img, "format", None)
+    except Exception:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_label}: invalid image (corrupt or unsupported)",
+        )
+
+    if fmt not in ALLOWED_IMAGE_FORMATS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{field_label}: image type not supported. Only JPG, PNG or WEBP allowed.",
+        )
+
+    return data, ext
 
 class RechargeRequest(BaseModel):
     amount: float
@@ -58,6 +122,68 @@ async def get_wallet_balance(current_user=Depends(get_current_user), db=Depends(
 async def get_coin_packages():
     """Get available coin/recharge packages"""
     return {"success": True, "packages": COIN_PACKAGES}
+
+@router.get("/qr-config")
+async def get_payment_qr_config(current_user=Depends(get_current_user), db=Depends(get_db)):
+    """QR Deposit sheet ke liye config — UPI id (QR image optional)."""
+    upid_doc = await db.upid_config.find_one({})
+    qr_doc = await db.payment_qr.find_one({"is_active": True})
+    return {
+        "success": True,
+        "upi_id": upid_doc.get("upid") if upid_doc else "",
+        "qr_image_url": qr_doc.get("image_path") if qr_doc else "",
+        "has_upi": bool(upid_doc),
+    }
+
+@router.post("/deposit")
+async def create_deposit(
+    amount: float = Form(...),
+    transaction_ref: Optional[str] = Form(None),
+    screenshot: UploadFile = File(...),
+    current_user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    """QR/UPI se pay karne ke baad screenshot + UTR submit karo.
+
+    Coins tabhi credit honge jab admin approve karega (same flow as recharge).
+    """
+    if current_user.get("is_guest"):
+        raise HTTPException(status_code=403, detail="Guests cannot recharge. Please register first.")
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be positive")
+
+    data, ext = await _read_valid_image(screenshot, "Screenshot")
+
+    match = _package_for_amount(amount)
+    filename = f"{uuid.uuid4()}.{ext}"
+    async with aiofiles.open(f"{DEPOSIT_UPLOAD_DIR}/{filename}", "wb") as f:
+        await f.write(data)
+
+    req_doc = {
+        "user_id": str(current_user["_id"]),
+        "user_name": current_user.get("name"),
+        "user_mobile": current_user.get("mobile"),
+        "amount_inr": amount,
+        "coins_to_credit": match["coins"],
+        "bonus_coins": match["bonus"],
+        "package_id": match["pack"]["id"] if match["pack"] else None,
+        "payment_method": "upi_qr",
+        "transaction_ref": transaction_ref,
+        "screenshot": f"/static/uploads/deposits/{filename}",
+        "status": "pending",  # pending -> approved / rejected
+        "created_at": datetime.utcnow(),
+    }
+    result = await db.recharge_requests.insert_one(req_doc)
+
+    return {
+        "success": True,
+        "message": "Deposit request submitted. Coins will be credited after admin verifies your payment.",
+        "request_id": str(result.inserted_id),
+        "amount_inr": amount,
+        "coins_to_receive": match["coins"],
+        "bonus_coins": match["bonus"],
+        "status": "pending",
+    }
 
 @router.post("/recharge")
 async def recharge_wallet(

@@ -10,6 +10,7 @@ import 'providers/host_provider.dart';
 import 'providers/inbox_provider.dart';
 import 'providers/level_provider.dart';
 import 'providers/wallet_provider.dart';
+import 'providers/whatsapp_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/api_service.dart';
@@ -49,6 +50,7 @@ class _VideoCallAppState extends State<VideoCallApp> {
   late final InboxProvider inboxP = InboxProvider(api);
   late final ChatProvider chatP = ChatProvider(api, authP)..onActivity = () => inboxP.load();
   late final LevelProvider levelP = LevelProvider(api);
+  late final WhatsAppProvider whatsappP = WhatsAppProvider(api);
 
   @override
   void initState() {
@@ -83,6 +85,7 @@ class _VideoCallAppState extends State<VideoCallApp> {
         ChangeNotifierProvider.value(value: inboxP),
         ChangeNotifierProvider.value(value: chatP),
         ChangeNotifierProvider.value(value: levelP),
+        ChangeNotifierProvider.value(value: whatsappP),
       ],
       child: MaterialApp(
         navigatorKey: navigatorKey,
