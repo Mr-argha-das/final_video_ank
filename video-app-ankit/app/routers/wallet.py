@@ -5,7 +5,6 @@ from bson.errors import InvalidId
 from pymongo import ReturnDocument
 from typing import Optional
 from pydantic import BaseModel
-import asyncio
 import io
 import os
 import re
@@ -18,12 +17,6 @@ from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import get_current_user, get_current_admin
 from app.utils.helpers import serialize_doc
-from app.utils.ocr_utils import (
-    OCRUnavailableError,
-    analyze_payment_screenshot,
-    match_utr,
-    normalize_utr,
-)
 from app.routers.upid_module import validate_upid
 
 router = APIRouter(prefix="/wallet", tags=["Wallet"])
@@ -214,8 +207,8 @@ async def create_deposit(
     """
     QR-se pay karne ke baad deposit request banao (payment_method="upi_qr").
 
-    Flow: UTR normalize/validate → duplicate check → screenshot OCR se UTR
-    verify (typed UTR screenshot me hona chahiye) → pending request create.
+    Flow: UTR normalize/validate → duplicate check → screenshot store →
+    pending request create for manual admin verification.
     Coins sirf admin approval ke baad credit hote hain.
     """
     if current_user.get("is_guest"):
@@ -243,18 +236,15 @@ async def create_deposit(
         coins_to_credit = int(amount)
 
     # UTR normalize (trim, spaces/dashes hatao, uppercase) + validate
-    normalized_utr = normalize_utr(utr)
+    normalized_utr = re.sub(r"[\s\-]", "", (utr or "").strip()).upper()
     if not re.match(r"^[A-Z0-9]{12,22}$", normalized_utr):
         raise HTTPException(
             status_code=400,
             detail="Invalid UTR / transaction ID. Enter a 12–22 character UPI reference number.",
         )
 
-    # Duplicate UTR — pending/approved request me pehle se hai to reject
-    dup = await db.recharge_requests.find_one({
-        "transaction_ref": normalized_utr,
-        "status": {"$in": ["pending", "approved"]},
-    })
+    # UTR once submitted stays reserved, including after a request is rejected.
+    dup = await db.recharge_requests.find_one({"transaction_ref": normalized_utr})
     if dup:
         raise HTTPException(status_code=409, detail="This UTR has already been used. Each payment must have a unique UTR.")
 
@@ -270,38 +260,6 @@ async def create_deposit(
         )
 
     img_bytes, ext = await _read_valid_image(screenshot, "Screenshot")
-
-    # OCR verification — blocking hai, thread me chalao
-    try:
-        candidates, ocr_amounts = await asyncio.to_thread(analyze_payment_screenshot, img_bytes)
-    except OCRUnavailableError as e:
-        print(f"❌ OCR unavailable: {e}")
-        if settings.OCR_STRICT:
-            raise HTTPException(
-                status_code=503,
-                detail="Screenshot verification requires the OCR engine (tesseract-ocr). Please contact the server administrator.",
-            )
-        candidates, ocr_amounts = [], []
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-    ocr_matched = match_utr(normalized_utr, candidates)
-    if settings.OCR_STRICT:
-        if not candidates:
-            raise HTTPException(
-                status_code=400,
-                detail="Could not read the UTR from the screenshot. Upload a clear, full-screen screenshot.",
-            )
-        if not ocr_matched:
-            raise HTTPException(
-                status_code=400,
-                detail="The UTR in the screenshot does not match the UTR you entered. Check the UTR or upload a clearer screenshot.",
-            )
-
-    # Optional amount check — mismatch pe reject nahi, sirf admin ko warning flag
-    ocr_amount_match = None
-    if ocr_amounts:
-        ocr_amount_match = any(abs(a - amount) < 0.01 for a in ocr_amounts)
 
     filename = f"{uuid.uuid4()}.{ext}"
     async with aiofiles.open(f"{DEPOSIT_UPLOAD_DIR}/{filename}", "wb") as f:
@@ -319,9 +277,7 @@ async def create_deposit(
         "payment_method": "upi_qr",
         "transaction_ref": normalized_utr,
         "screenshot_path": screenshot_path,
-        "ocr_matched": ocr_matched,
-        "ocr_candidates": candidates,
-        "ocr_amount_match": ocr_amount_match,
+        "verification_method": "manual",
         "status": "pending",  # pending -> approved / rejected
         "created_at": datetime.utcnow(),
     }
@@ -509,7 +465,7 @@ async def admin_list_recharges(
     reqs = await db.recharge_requests.find(query).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
     total = await db.recharge_requests.count_documents(query)
     pending = await db.recharge_requests.count_documents({"status": "pending"})
-    # serialize_doc sab fields (transaction_ref, ocr_matched, ocr_amount_match,
+    # serialize_doc sab fields (transaction_ref, verification_method,
     # payment_method, screenshot_path) deta hai — screenshot_url alias add karo
     items = []
     for r in reqs:

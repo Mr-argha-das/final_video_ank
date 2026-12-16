@@ -710,7 +710,7 @@
                                     <th>Coins</th>
                                     <th>UTR</th>
                                     <th>Screenshot</th>
-                                    <th>OCR</th>
+                                    <th>Review</th>
                                     <th>Date</th>
                                     <th>Actions</th>
                                 </tr>
@@ -1614,11 +1614,8 @@ async function creditUser() {
 }
 
 // ===================== RECHARGE APPROVALS =====================
-function ocrBadge(r) {
-    if (r.ocr_matched) {
-        return '<span class="badge badge-success" title="Screenshot ka UTR typed UTR se match hai">✅ UTR matched</span>';
-    }
-    return '<span class="badge badge-warning" title="UTR OCR se verify nahi hua — manually check karo">⚠️ manual check</span>';
+function manualReviewBadge() {
+    return '<span class="badge badge-warning" title="Payment screenshot aur UTR ko manually verify karo">Manual review</span>';
 }
 
 function screenshotCell(r) {
@@ -1672,15 +1669,13 @@ async function loadPendingRecharges() {
                 <div style="font-size:12px;color:var(--text-muted);">${r.user_mobile || r.user_id?.slice(-8) || ''}</div>
             </td>
             <td><span class="badge ${r.payment_method === 'upi_qr' ? 'badge-blue' : 'badge-purple'}">${r.payment_method === 'upi_qr' ? '📷 QR' : '🔗 UPI'}</span></td>
-            <td style="color:var(--success);font-weight:700;">₹${r.amount_inr}
-                ${r.ocr_amount_match === false ? '<div style="font-size:11px;color:var(--danger);">⚠️ OCR amount mismatch</div>' : ''}
-            </td>
+            <td style="color:var(--success);font-weight:700;">₹${r.amount_inr}</td>
             <td><span style="color:var(--warning);font-weight:700;">🪙 ${r.approved_coins ?? r.coins_to_credit}</span>
                 ${r.bonus_coins ? `<div style="font-size:11px;color:var(--text-muted);">+${r.bonus_coins} bonus</div>` : ''}
             </td>
             <td style="font-size:12px;font-family:monospace;">${r.transaction_ref || '<span style="color:var(--danger)">No ref!</span>'}</td>
             <td>${screenshotCell(r)}</td>
-            <td>${ocrBadge(r)}</td>
+            <td>${manualReviewBadge()}</td>
             <td style="font-size:12px;color:var(--text-muted);">${r.created_at ? new Date(r.created_at).toLocaleString('en-IN') : '-'}</td>
             <td>
                 ${r.status === 'pending' ? `

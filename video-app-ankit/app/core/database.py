@@ -45,21 +45,40 @@ async def connect_db():
         await db_instance.db.call_logs.create_index([("caller_id", 1), ("created_at", -1)])
         await db_instance.db.gifts.create_index("category")
         await db_instance.db.recharge_requests.create_index([("status", 1), ("created_at", -1)])
-        # Duplicate UTR rokne ke liye: ek hi transaction_ref pending/approved
-        # requests me dobara nahi aa sakta (rejected pe index lagu nahi hota —
-        # reject ke baad UTR dobara use ho sakta hai). $in partial index me
-        # supported nahi hai isliye $or use kiya. Manual check wallet.py me bhi hai.
-        await db_instance.db.recharge_requests.create_index(
-            "transaction_ref",
-            unique=True,
-            partialFilterExpression={
-                "$and": [
-                    {"transaction_ref": {"$type": "string"}},
-                    {"$or": [{"status": "pending"}, {"status": "approved"}]},
-                ]
-            },
-            name="txn_ref_unique_active",
-        )
+        # UTRs stay reserved after rejection too. Migrate the former partial
+        # index to a lifetime unique index when historical data permits it.
+        requests = db_instance.db.recharge_requests
+        indexes = await requests.index_information()
+        if "txn_ref_unique" not in indexes:
+            duplicate_refs = await requests.aggregate([
+                {"$match": {"transaction_ref": {"$type": "string", "$ne": ""}}},
+                {"$group": {"_id": "$transaction_ref", "count": {"$sum": 1}}},
+                {"$match": {"count": {"$gt": 1}}},
+                {"$limit": 1},
+            ]).to_list(length=1)
+            if duplicate_refs:
+                if "txn_ref_unique_active" not in indexes:
+                    await requests.create_index(
+                        "transaction_ref",
+                        unique=True,
+                        partialFilterExpression={
+                            "$and": [
+                                {"transaction_ref": {"$type": "string"}},
+                                {"$or": [{"status": "pending"}, {"status": "approved"}]},
+                            ]
+                        },
+                        name="txn_ref_unique_active",
+                    )
+                print("⚠️  Existing duplicate UTRs prevent a lifetime unique index. New requests check every status; active requests remain index-protected.")
+            else:
+                if "txn_ref_unique_active" in indexes:
+                    await requests.drop_index("txn_ref_unique_active")
+                await requests.create_index(
+                    "transaction_ref",
+                    unique=True,
+                    partialFilterExpression={"transaction_ref": {"$type": "string"}},
+                    name="txn_ref_unique",
+                )
         print("✅ Indexes created")
     except Exception as e:
         print(f"⚠️  Index warning (non-fatal): {e}")
