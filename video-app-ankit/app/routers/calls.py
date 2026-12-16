@@ -111,10 +111,7 @@ async def billing_check(
     current_user=Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """
-    Called every 60 seconds during call to deduct coins and check balance.
-    App should call this every minute during active call.
-    """
+    """Charge for elapsed call time and return the latest wallet balance."""
     call = await db.call_logs.find_one({"call_id": request.call_id, "status": "active"})
     if not call:
         return {"success": False, "action": "end_call", "reason": "Call not found or already ended"}
@@ -128,61 +125,37 @@ async def billing_check(
     now = datetime.utcnow()
     price_per_minute = call["price_per_minute"]
 
-    # FIX: billing ab server-side time based hai.
-    # Pehle har /billing-check call pe bina time check ke 1 min kaat diya jaata tha
-    # (spam karne pe double-charge), aur billing-check na karne pe free baat hoti thi.
-    billed_minutes = call.get("duration_seconds", 0) // 60
-    elapsed_minutes = int(max(0, (now - call["start_time"]).total_seconds()) // 60)
-    minutes_due = elapsed_minutes - billed_minutes
+    billed_seconds = int(call.get("duration_seconds", 0))
+    elapsed_seconds = max(0, int((now - call["start_time"]).total_seconds()))
+    seconds_due = max(0, elapsed_seconds - billed_seconds)
+    amount_due = max(
+        0,
+        round(price_per_minute * elapsed_seconds / 60 - call.get("total_cost", 0), 2),
+    )
 
-    if minutes_due <= 0:
-        # Abhi naya full minute nahi hua — kuch charge nahi hoga, bas status batao
+    if amount_due <= 0:
         fresh = await db.users.find_one({"_id": current_user["_id"]})
         balance = fresh.get("wallet_balance", 0) if fresh else 0
         return {
             "success": True,
             "action": "continue",
             "deducted": 0,
-            "minutes_billed": billed_minutes,
+            "seconds_billed": billed_seconds,
+            "duration_seconds": elapsed_seconds,
+            "total_cost": call.get("total_cost", 0),
             "new_balance": balance,
             "reason": None,
             "warning": None if balance > price_per_minute * 2 else f"Low balance! Only {int(balance / price_per_minute)} minute(s) remaining"
         }
 
-    # Saare elapsed unbilled minutes charge karo — reconnect ke baad bhi
-    # koi free minute nahi milega
-    charged_minutes = 0
-    new_balance = None
-    last_fail_balance = 0
-    for _ in range(minutes_due):
-        result = await deduct_wallet(
-            current_user["_id"],
-            price_per_minute,
-            f"Video Call - {call['host_name']} (1 min)",
-            db
-        )
-        if not result["success"]:
-            last_fail_balance = result.get("balance", 0)
-            break
-        charged_minutes += 1
-        new_balance = result["new_balance"]
-
-    if charged_minutes > 0:
-        await db.call_logs.update_one(
-            {"call_id": request.call_id},
-            {
-                "$inc": {
-                    "duration_seconds": charged_minutes * 60,
-                    "total_cost": charged_minutes * price_per_minute
-                },
-                "$set": {"last_billing_check": now}
-            }
-        )
-
-    total_billed = billed_minutes + charged_minutes
-
-    if charged_minutes == 0:
-        # Ek bhi minute afford nahi hua — call end
+    result = await deduct_wallet(
+        current_user["_id"],
+        amount_due,
+        f"Video Call - {call['host_name']} ({seconds_due}s)",
+        db,
+    )
+    if not result["success"]:
+        last_balance = result.get("balance", 0)
         await db.call_logs.update_one(
             {"call_id": request.call_id},
             {"$set": {"status": "ended_insufficient_balance", "end_time": now}}
@@ -191,19 +164,31 @@ async def billing_check(
             "success": False,
             "action": "end_call",
             "reason": "insufficient_balance",
-            "balance": last_fail_balance,
-            "minutes_billed": total_billed
+            "balance": last_balance,
+            "duration_seconds": billed_seconds,
+            "total_cost": call.get("total_cost", 0),
         }
 
-    can_continue = new_balance >= price_per_minute
+    new_balance = result["new_balance"]
+    new_total_cost = round(call.get("total_cost", 0) + amount_due, 2)
+    await db.call_logs.update_one(
+        {"call_id": request.call_id},
+        {
+            "$inc": {"duration_seconds": seconds_due, "total_cost": amount_due},
+            "$set": {"last_billing_check": now},
+        },
+    )
+    can_continue = new_balance > 0
 
     return {
         "success": True,
         "action": "continue" if can_continue else "end_call",
-        "deducted": charged_minutes * price_per_minute,
-        "minutes_billed": total_billed,
+        "deducted": amount_due,
+        "seconds_billed": billed_seconds + seconds_due,
+        "duration_seconds": elapsed_seconds,
+        "total_cost": new_total_cost,
         "new_balance": new_balance,
-        "reason": None if can_continue else "balance_will_run_out_next_minute",
+        "reason": None if can_continue else "insufficient_balance",
         "warning": None if new_balance > price_per_minute * 2 else f"Low balance! Only {int(new_balance / price_per_minute)} minute(s) remaining"
     }
 
@@ -227,37 +212,33 @@ async def end_call(
     end_time = datetime.utcnow()
     price_per_minute = call["price_per_minute"]
 
-    # FIX: Final settlement — call end hone se pehle jo full minutes elapsed hain
-    # par bill nahi hue, unhe charge karo. Pehle billing-check skip karke
-    # directly /end call karne pe wo minutes free ho jaate the.
+    # Final settlement charges elapsed seconds since the last billing check.
     if call.get("start_time"):
-        billed_minutes = call.get("duration_seconds", 0) // 60
-        elapsed_minutes = int(max(0, (end_time - call["start_time"]).total_seconds()) // 60)
-        minutes_due = elapsed_minutes - billed_minutes
+        billed_seconds = int(call.get("duration_seconds", 0))
+        elapsed_seconds = max(0, int((end_time - call["start_time"]).total_seconds()))
+        seconds_due = max(0, elapsed_seconds - billed_seconds)
+        amount_due = max(
+            0,
+            round(price_per_minute * elapsed_seconds / 60 - call.get("total_cost", 0), 2),
+        )
 
-        settled_minutes = 0
-        for _ in range(max(0, minutes_due)):
+        if amount_due > 0:
             result = await deduct_wallet(
                 current_user["_id"],
-                price_per_minute,
-                f"Video Call - {call['host_name']} (final settlement)",
-                db
+                amount_due,
+                f"Video Call - {call['host_name']} (final {seconds_due}s)",
+                db,
             )
-            if not result["success"]:
-                break
-            settled_minutes += 1
+        else:
+            result = {"success": False}
 
-        if settled_minutes:
+        if result["success"]:
             await db.call_logs.update_one(
                 {"call_id": request.call_id},
-                {"$inc": {
-                    "duration_seconds": settled_minutes * 60,
-                    "total_cost": settled_minutes * price_per_minute
-                }}
+                {"$inc": {"duration_seconds": seconds_due, "total_cost": amount_due}}
             )
-            # local copy bhi update karo taaki neeche stats sahi rahein
-            call["duration_seconds"] = call.get("duration_seconds", 0) + settled_minutes * 60
-            call["total_cost"] = call.get("total_cost", 0) + settled_minutes * price_per_minute
+            call["duration_seconds"] = billed_seconds + seconds_due
+            call["total_cost"] = round(call.get("total_cost", 0) + amount_due, 2)
 
     duration_secs = call.get("duration_seconds", 0)
     if call.get("start_time"):

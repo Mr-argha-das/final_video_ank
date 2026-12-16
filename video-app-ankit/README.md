@@ -57,7 +57,7 @@ uvicorn main:app --reload
 |--------|----------|-------------|
 | POST | `/calls/initiate` | Start call with host `{"host_id": "..."}` |
 | POST | `/calls/answer/{call_id}` | Mark call as answered |
-| POST | `/calls/billing-check` | **Call every 60 sec** — deducts coins, returns continue/end_call |
+| POST | `/calls/billing-check` | Call during active session — prorated coins are deducted for elapsed seconds |
 | POST | `/calls/end` | End call, add rating |
 | GET | `/calls/random-host` | Get random incoming call (simulate) |
 | GET | `/calls/history` | User's call history |
@@ -67,8 +67,8 @@ uvicorn main:app --reload
 ```
 1. POST /calls/initiate  → get call_id
 2. POST /calls/answer/{call_id}  → call starts
-3. Every 60 seconds → POST /calls/billing-check {"call_id": "..."}
-   - Server-side time based billing: sirf elapsed full minutes charge hote hain
+3. Every billing tick → POST /calls/billing-check {"call_id": "..."}
+   - Server-side time based billing: coins are prorated to elapsed seconds
      (spam-safe, aur skipped checks bhi catch ho jaate hain)
    - Response: {"action": "continue"} or {"action": "end_call", "reason": "insufficient_balance"}
 4. POST /calls/end {"call_id": "...", "rating": 5}
