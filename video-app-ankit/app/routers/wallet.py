@@ -276,24 +276,27 @@ async def create_deposit(
         candidates, ocr_amounts = await asyncio.to_thread(analyze_payment_screenshot, img_bytes)
     except OCRUnavailableError as e:
         print(f"❌ OCR unavailable: {e}")
-        raise HTTPException(
-            status_code=503,
-            detail="Screenshot verification requires the OCR engine (tesseract-ocr). Please contact the server administrator.",
-        )
+        if settings.OCR_STRICT:
+            raise HTTPException(
+                status_code=503,
+                detail="Screenshot verification requires the OCR engine (tesseract-ocr). Please contact the server administrator.",
+            )
+        candidates, ocr_amounts = [], []
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
     ocr_matched = match_utr(normalized_utr, candidates)
-    if not candidates:
-        raise HTTPException(
-            status_code=400,
-            detail="Could not read the UTR from the screenshot. Upload a clear, full-screen screenshot.",
-        )
-    if not ocr_matched:
-        raise HTTPException(
-            status_code=400,
-            detail="The UTR in the screenshot does not match the UTR you entered. Check the UTR or upload a clearer screenshot.",
-        )
+    if settings.OCR_STRICT:
+        if not candidates:
+            raise HTTPException(
+                status_code=400,
+                detail="Could not read the UTR from the screenshot. Upload a clear, full-screen screenshot.",
+            )
+        if not ocr_matched:
+            raise HTTPException(
+                status_code=400,
+                detail="The UTR in the screenshot does not match the UTR you entered. Check the UTR or upload a clearer screenshot.",
+            )
 
     # Optional amount check — mismatch pe reject nahi, sirf admin ko warning flag
     ocr_amount_match = None
