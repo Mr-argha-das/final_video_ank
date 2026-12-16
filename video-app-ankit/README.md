@@ -98,7 +98,7 @@ uvicorn main:app --reload
 ```
 1. Admin → UPI/UPID page → Payment QR upload karo (optional UPI ID + payee name)
 2. User app → Wallet → pack/custom amount → QR scan karo, UPI se pay karo
-3. User payment ka screenshot + UTR (12-22 chars) submit karta hai:
+3. User payment ka screenshot + UTR (12-23 chars) submit karta hai:
    POST /wallet/deposit — duplicate UTR → 409; admin manually verifies screenshot and payment details
 4. Admin panel → Wallet → Pending Requests → screenshot dekh ke Approve/Reject
 5. Approve pe coins credit (atomic — double-approve impossible)

@@ -237,10 +237,10 @@ async def create_deposit(
 
     # UTR normalize (trim, spaces/dashes hatao, uppercase) + validate
     normalized_utr = re.sub(r"[\s\-]", "", (utr or "").strip()).upper()
-    if not re.match(r"^[A-Z0-9]{12,22}$", normalized_utr):
+    if not re.match(r"^[A-Z0-9]{12,23}$", normalized_utr):
         raise HTTPException(
             status_code=400,
-            detail="Invalid UTR / transaction ID. Enter a 12–22 character UPI reference number.",
+            detail="Invalid UTR / transaction ID. Enter a 12–23 character UPI reference number.",
         )
 
     # UTR once submitted stays reserved, including after a request is rejected.
