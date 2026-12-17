@@ -464,6 +464,9 @@
                     <div class="nav-item" onclick="showPage('whatsapp')">
                         <i class="fab fa-whatsapp"></i> WhatsApp
                     </div>
+                    <div class="nav-item" onclick="showPage('facebook-pixel')">
+                        <i class="fab fa-facebook"></i> Facebook Pixel
+                    </div>
                     <div class="nav-item" onclick="showPage('notifications')">
                         <i class="fas fa-bell"></i> Notifications
                     </div>
@@ -949,6 +952,36 @@
                 </div>
             </div>
 
+            <!-- ============ FACEBOOK PIXEL ============ -->
+            <div class="page" id="page-facebook-pixel">
+                <div class="card" style="max-width:720px;">
+                    <div class="card-header">
+                        <span class="card-title"><i class="fab fa-facebook"></i> Facebook Pixel</span>
+                        <span id="facebookPixelStatusBadge" class="badge badge-warning">Loading...</span>
+                    </div>
+                    <div class="card-body">
+                        <div style="margin-bottom:18px;color:var(--text-muted);">
+                            Add the Pixel ID from Meta Events Manager. Saving the ID here stores the setting; the website or app must also load Meta Pixel/SDK and send events for tracking to work.
+                        </div>
+                        <div class="form-field">
+                            <label for="facebookPixelInput">Pixel ID</label>
+                            <input type="text" id="facebookPixelInput" placeholder="e.g. 123456789012345" inputmode="numeric" autocomplete="off">
+                        </div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:-10px;margin-bottom:16px;">
+                            Digits only. You can update or clear this ID at any time.
+                        </div>
+                        <button class="btn btn-primary" onclick="saveFacebookPixel()">
+                            <i class="fas fa-save"></i> Save Pixel ID
+                        </button>
+                        <button class="btn btn-outline" onclick="clearFacebookPixel()" style="margin-left:8px;">
+                            Clear ID
+                        </button>
+                        <div id="facebookPixelCurrentValue" style="margin-top:16px;font-weight:700;word-break:break-word;"></div>
+                        <div id="facebookPixelAlert" style="margin-top:12px;"></div>
+                    </div>
+                </div>
+            </div>
+
         </main>
     </div>
 </div>
@@ -1217,7 +1250,8 @@ const pageTitles = {
     gifts: ['Gifts', 'Manage gift catalog and statistics'],
     analytics: ['Analytics', 'Platform growth and revenue trends'],
     notifications: ['Notifications', 'Send push notifications to users'],
-    whatsapp: ['WhatsApp Support', 'Set the number used by the in-app WhatsApp button']
+    whatsapp: ['WhatsApp Support', 'Set the number used by the in-app WhatsApp button'],
+    'facebook-pixel': ['Facebook Pixel', 'Manage the Meta Pixel ID']
 };
 
 function showPage(page) {
@@ -1235,7 +1269,7 @@ function showPage(page) {
         wallet: function(){ loadWallet(); loadPaymentQr(); loadPendingRecharges(); },
         upid: loadUpid, gifts: loadGifts,
         analytics: loadAnalytics, notifications: loadNotifications,
-        whatsapp: loadWhatsapp
+        whatsapp: loadWhatsapp, 'facebook-pixel': loadFacebookPixel
     };
     if (loaders[page]) loaders[page]();
 }
@@ -1247,7 +1281,7 @@ function refreshCurrentPage() {
         wallet: function(){ loadWallet(); loadPaymentQr(); loadPendingRecharges(); },
         upid: loadUpid, gifts: loadGifts,
         analytics: loadAnalytics, notifications: loadNotifications,
-        whatsapp: loadWhatsapp
+        whatsapp: loadWhatsapp, 'facebook-pixel': loadFacebookPixel
     };
     if (loaders[currentPage]) loaders[currentPage]();
     showToast('Refreshed!', 'info');
@@ -2164,6 +2198,52 @@ async function saveWhatsapp() {
         const alert = document.getElementById('whatsappAlert');
         alert.className = 'alert alert-danger';
         alert.textContent = message;
+    }
+}
+
+// ===================== FACEBOOK PIXEL =====================
+async function loadFacebookPixel() {
+    const data = await api('/api/v1/facebook-pixel/get');
+    if (!data) return;
+    const pixelId = data.pixel_id || '';
+    document.getElementById('facebookPixelCurrentValue').textContent = pixelId
+        ? `Current Pixel ID: ${pixelId}`
+        : 'No Pixel ID configured.';
+    const badge = document.getElementById('facebookPixelStatusBadge');
+    badge.textContent = pixelId ? 'Active' : 'Not set';
+    badge.className = `badge ${pixelId ? 'badge-success' : 'badge-warning'}`;
+    document.getElementById('facebookPixelInput').value = pixelId;
+}
+
+async function saveFacebookPixel() {
+    const pixelId = document.getElementById('facebookPixelInput').value.trim();
+    if (!pixelId) { showToast('Enter a Facebook Pixel ID', 'error'); return; }
+    const data = await api('/api/v1/facebook-pixel/update', 'PUT', {pixel_id: pixelId});
+    if (data?.success) {
+        showToast('Facebook Pixel ID saved', 'success');
+        document.getElementById('facebookPixelAlert').className = 'alert alert-success';
+        document.getElementById('facebookPixelAlert').textContent = `Pixel ID saved: ${data.pixel_id}`;
+        loadFacebookPixel();
+    } else {
+        const message = data?.detail || 'Could not save Facebook Pixel ID';
+        showToast(message, 'error');
+        document.getElementById('facebookPixelAlert').className = 'alert alert-danger';
+        document.getElementById('facebookPixelAlert').textContent = message;
+    }
+}
+
+async function clearFacebookPixel() {
+    const data = await api('/api/v1/facebook-pixel/update', 'PUT', {pixel_id: ''});
+    if (data?.success) {
+        showToast('Facebook Pixel ID cleared', 'success');
+        document.getElementById('facebookPixelAlert').className = 'alert alert-success';
+        document.getElementById('facebookPixelAlert').textContent = 'Pixel ID cleared.';
+        loadFacebookPixel();
+    } else {
+        const message = data?.detail || 'Could not clear Facebook Pixel ID';
+        showToast(message, 'error');
+        document.getElementById('facebookPixelAlert').className = 'alert alert-danger';
+        document.getElementById('facebookPixelAlert').textContent = message;
     }
 }
 

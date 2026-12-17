@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import os
 
 from app.core.database import connect_db, close_db
-from app.routers import auth, hosts, upid_module, wallet, calls, gifts, chat, admin, levels, whatsapp_module
+from app.routers import auth, hosts, upid_module, wallet, calls, gifts, chat, admin, levels, whatsapp_module, facebook_pixel
 
 # Create upload directories
 for dir_path in [
@@ -76,6 +76,7 @@ app.include_router(admin.router, prefix="/api/v1")
 app.include_router(levels.router, prefix="/api/v1")
 app.include_router(upid_module.router, prefix="/api/v1")
 app.include_router(whatsapp_module.router, prefix="/api/v1")
+app.include_router(facebook_pixel.router, prefix="/api/v1")
 
 @app.get("/", response_class=HTMLResponse)
 async def root():
